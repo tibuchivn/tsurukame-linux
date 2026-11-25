@@ -25,6 +25,17 @@ function rotate(path: string): void {
   }
 }
 
+/**
+ * Tests construct Sessions by the hundred; they must not append to the log a real
+ * desktop run writes. An explicit TSURUKAME_LOG always wins (the log test uses it).
+ */
+export function fileLoggingEnabled(): boolean {
+  if (process.env.TSURUKAME_LOG !== undefined && process.env.TSURUKAME_LOG !== '') {
+    return true
+  }
+  return process.env.VITEST !== 'true' && process.env.NODE_ENV !== 'test'
+}
+
 export type LogLevel = 'info' | 'warn' | 'error'
 
 export function log(level: LogLevel, message: string, fields?: Record<string, unknown>): void {
@@ -32,6 +43,10 @@ export function log(level: LogLevel, message: string, fields?: Record<string, un
     `${new Date().toISOString()} [${level}] ${message}` +
     (fields === undefined ? '' : ` ${JSON.stringify(fields)}`) +
     '\n'
+
+  if (!fileLoggingEnabled()) {
+    return
+  }
 
   // Keep the terminal useful when the sidecar is started by hand.
   try {

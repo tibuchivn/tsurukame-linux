@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import { parseSubject } from '../src/api/parse.js'
 import { CatalogStore } from '../src/db/catalog.js'
-import { logPath, log } from '../src/log.js'
+import { fileLoggingEnabled, logPath, log } from '../src/log.js'
 
 const dirs: string[] = []
 
@@ -93,6 +93,24 @@ describe('catalogue bulk writes', () => {
 })
 
 describe('log file', () => {
+  it('stays out of the real log while tests run', () => {
+    // Vitest sets VITEST=true; an explicit TSURUKAME_LOG overrides it.
+    const previous = process.env.TSURUKAME_LOG
+    delete process.env.TSURUKAME_LOG
+    try {
+      expect(process.env.VITEST).toBe('true')
+      expect(fileLoggingEnabled()).toBe(false)
+      process.env.TSURUKAME_LOG = '/tmp/explicit.log'
+      expect(fileLoggingEnabled()).toBe(true)
+    } finally {
+      if (previous === undefined) {
+        delete process.env.TSURUKAME_LOG
+      } else {
+        process.env.TSURUKAME_LOG = previous
+      }
+    }
+  })
+
   it('writes lines to the configured path', async () => {
     const path = tempPath('server.log')
     process.env.TSURUKAME_LOG = path
