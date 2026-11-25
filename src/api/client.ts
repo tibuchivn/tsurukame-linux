@@ -9,6 +9,8 @@
 //    and holds JSON until a protobuf codec is needed).
 import type { Assignment, ParsedSubject, StudyMaterial, User } from './parse.js'
 import { parseAssignment, parseSubject, parseUser } from './parse.js'
+import type { CreateReviewBody, Progress, StartAssignmentBody } from './progress.js'
+import { createReviewBody, startAssignmentBody } from './progress.js'
 import type {
   AssignmentResource,
   PaginatedResponse,
@@ -70,13 +72,15 @@ export class WaniKaniClient {
     return this.authScheme === 'token' ? `Token token=${this.token}` : `Bearer ${this.token}`
   }
 
-  private async request<T>(url: string): Promise<T> {
+  private async request<T>(url: string, init?: RequestInit): Promise<T> {
     const response = await this.fetchImpl(url, {
-      method: 'GET',
+      method: init?.method ?? 'GET',
       headers: {
         Authorization: this.authorizationHeader(),
         Accept: 'application/json',
+        ...(init?.body === undefined ? {} : { 'Content-Type': 'application/json' }),
       },
+      body: init?.body,
     })
 
     const body = await response.text()
@@ -87,6 +91,11 @@ export class WaniKaniClient {
         url,
         body,
       )
+    }
+
+    // Some endpoints (POST /reviews) answer with an empty body we ignore.
+    if (body.trim() === '') {
+      return undefined as T
     }
 
     try {
@@ -189,5 +198,27 @@ export class WaniKaniClient {
       studyMaterials,
       updatedAt: result.updatedAt === '' ? updatedAfter : result.updatedAt,
     }
+  }
+
+  /** PUT /assignments/{id}/start — a lesson was started. */
+  async startAssignment(assignmentId: number, body: StartAssignmentBody): Promise<void> {
+    await this.request(
+      this.url(`/assignments/${assignmentId}/start`),
+      { method: 'PUT', body: JSON.stringify(body) },
+    )
+  }
+
+  /** POST /reviews — a review item was answered. */
+  async createReview(body: CreateReviewBody): Promise<void> {
+    await this.request(this.url('/reviews'), { method: 'POST', body: JSON.stringify(body) })
+  }
+
+  /** Port of `sendProgress`: lessons start the assignment, reviews create a review. */
+  async sendProgress(progress: Progress, nowMilliseconds: number = Date.now()): Promise<void> {
+    if (progress.isLesson) {
+      await this.startAssignment(progress.assignmentId, startAssignmentBody(progress, nowMilliseconds))
+      return
+    }
+    await this.createReview(createReviewBody(progress, nowMilliseconds))
   }
 }
