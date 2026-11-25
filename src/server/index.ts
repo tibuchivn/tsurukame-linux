@@ -1,15 +1,25 @@
 // Local sidecar: the UI's only backend. Hosts the session (token, cache, queues)
 // so the same code runs under Vite dev, Tauri or Electron.
 import { createServer } from 'node:http'
+import { mkdirSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { extname, join, normalize, resolve } from 'node:path'
 
 import { Session } from './session.js'
 
 const port = Number(process.env.PORT ?? 8787)
 const demo = process.argv.includes('--demo')
-const session = new Session({ demo })
 const uiRoot = resolve(process.env.UI_ROOT ?? 'dist/ui')
+
+function defaultDbPath(): string {
+  const base = process.env.XDG_DATA_HOME ?? join(homedir(), '.local', 'share')
+  return join(base, 'tsurukame', 'cache.db')
+}
+
+const dbPath = process.env.TSURUKAME_DB ?? defaultDbPath()
+mkdirSync(resolve(dbPath, '..'), { recursive: true })
+const session = new Session({ demo, dbPath })
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -81,7 +91,19 @@ const server = createServer(async (req, res) => {
 
   try {
     if (req.method === 'GET' && url.pathname === '/api/state') {
-      send(200, { demo, loggedIn: session.isLoggedIn })
+      send(200, { demo, loggedIn: session.isLoggedIn, offline: session.isOffline() })
+      return
+    }
+
+    if (req.method === 'GET' && url.pathname === '/api/settings') {
+      send(200, session.currentSettings())
+      return
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/settings') {
+      const body = await readJson(req)
+      const settings = body.settings as Record<string, unknown> | undefined
+      send(200, session.updateSettings((settings ?? body) as never))
       return
     }
 

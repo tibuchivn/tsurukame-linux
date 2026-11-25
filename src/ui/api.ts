@@ -31,6 +31,15 @@ export interface DashboardData {
 export interface AppState {
   demo: boolean
   loggedIn: boolean
+  offline?: boolean
+}
+
+export interface AppSettings {
+  showKanaOnlyVocab: boolean
+  prioritizeCurrentLevel: boolean
+  lessonOrder: string[]
+  groupMeaningReading: boolean
+  reviewBatchSize: number
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -186,4 +195,10 @@ export const api = {
   reviewSummary: () => request<ReviewSummary>('/api/review/summary'),
   reviewEnd: () => request<{ ok: boolean }>('/api/review/end', { method: 'POST' }),
   subject: (subjectId: number) => request<SubjectDetail>(`/api/subject?subjectId=${subjectId}`),
+  settings: () => request<AppSettings>('/api/settings'),
+  saveSettings: (settings: Partial<AppSettings>) =>
+    request<AppSettings>('/api/settings', {
+      method: 'POST',
+      body: JSON.stringify({ settings }),
+    }),
 }

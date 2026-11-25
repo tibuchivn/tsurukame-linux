@@ -2,11 +2,22 @@
 // This is the seam the UI talks to; a Tauri/Electron shell only has to host it.
 import { WaniKaniClient } from '../api/client.js'
 import type { Assignment, ParsedSubject, StudyMaterial, User } from '../api/parse.js'
+import type { Progress } from '../api/progress.js'
 import type { AnswerResult, TaskType } from '../srs/types.js'
 import { checkAnswer, normalizedString } from '../srs/answerChecker.js'
 import { convertKanaText } from '../srs/kanaInput.js'
 import { parseFormattedText, type FormattedSegment } from '../srs/markup.js'
 import { ReviewEngine, type EngineItem, type ReviewSummary } from '../srs/reviewEngine.js'
+import { CatalogStore, EMPTY_MARKERS, type SyncMarkers } from '../db/catalog.js'
+import { enqueueProgress, flushPendingProgress } from '../db/pendingProgress.js'
+import {
+  DEFAULT_SETTINGS,
+  loadSettings,
+  normalizeSettings,
+  saveSettings,
+  settingsPath,
+  type AppSettings,
+} from '../settings.js'
 import type { QueueAssignment, QueueSettings } from '../srs/reviewItem.js'
 import {
   DEFAULT_QUEUE_SETTINGS,
@@ -100,6 +111,17 @@ export interface SubjectDetail {
   }
 }
 
+export interface SessionOptions {
+  demo?: boolean
+  settings?: Partial<AppSettings>
+  /** SQLite file for the persistent catalogue; omit for an in-memory session. */
+  dbPath?: string
+  /** Settings file (defaults to $XDG_CONFIG_HOME/tsurukame/settings.json). */
+  settingsPath?: string
+  /** Injectable fetch, for tests. */
+  fetchImpl?: typeof fetch
+}
+
 export class Session {
   private client?: WaniKaniClient
   private user?: User
@@ -107,12 +129,65 @@ export class Session {
   private assignments = new Map<number, Assignment>()
   private studyMaterials = new Map<number, StudyMaterial>()
   private readonly demo: boolean
-  private readonly settings: QueueSettings
+  private appSettings: AppSettings
+  private readonly settingsFile: string
+  private store?: CatalogStore
+  private markers: SyncMarkers = { ...EMPTY_MARKERS }
+  private cachedUser?: User
+  private offline = false
   private lastSync?: string
+  private readonly fetchImpl?: typeof fetch
 
-  constructor(options: { demo?: boolean; settings?: QueueSettings } = {}) {
+  constructor(options: SessionOptions = {}) {
     this.demo = options.demo ?? false
-    this.settings = options.settings ?? DEFAULT_QUEUE_SETTINGS
+    this.settingsFile = options.settingsPath ?? settingsPath()
+    this.appSettings = normalizeSettings({
+      ...loadSettings(this.settingsFile),
+      ...(options.settings ?? {}),
+    })
+    this.fetchImpl = options.fetchImpl
+
+    if (options.dbPath !== undefined) {
+      this.store = new CatalogStore(options.dbPath)
+      const snapshot = this.store.load()
+      this.loadSubjects(snapshot.subjects)
+      for (const assignment of snapshot.assignments) {
+        this.assignments.set(assignment.id, assignment)
+      }
+      for (const material of snapshot.studyMaterials) {
+        this.studyMaterials.set(material.subjectId, material)
+      }
+      this.markers = snapshot.markers
+      if (snapshot.user !== undefined) {
+        this.cachedUser = snapshot.user as User
+      }
+    }
+  }
+
+  /** Queue-facing view of the persisted settings. */
+  private get settings(): QueueSettings {
+    return {
+      showKanaOnlyVocab: this.appSettings.showKanaOnlyVocab,
+      prioritizeCurrentLevel: this.appSettings.prioritizeCurrentLevel,
+      lessonOrder: this.appSettings.lessonOrder,
+    }
+  }
+
+  isOffline(): boolean {
+    return this.offline
+  }
+
+  isDemo(): boolean {
+    return this.demo
+  }
+
+  currentSettings(): AppSettings {
+    return { ...this.appSettings }
+  }
+
+  updateSettings(partial: Partial<AppSettings>): AppSettings {
+    this.appSettings = saveSettings({ ...this.appSettings, ...partial }, this.settingsFile)
+    return this.currentSettings()
   }
 
   get isLoggedIn(): boolean {
@@ -133,18 +208,41 @@ export class Session {
       return
     }
 
-    const client = new WaniKaniClient({ token })
-    this.user = await client.user()
+    const client = new WaniKaniClient({ token, fetchImpl: this.fetchImpl })
     this.client = client
-    await this.sync()
+
+    try {
+      this.user = await client.user()
+      this.cachedUser = this.user
+      this.store?.saveUser(this.user)
+      this.offline = false
+    } catch (error) {
+      // Offline start: fall back to the cached account instead of forcing a login.
+      if (this.cachedUser === undefined) {
+        this.client = undefined
+        throw error
+      }
+      this.user = this.cachedUser
+      this.offline = true
+    }
+
+    try {
+      await this.sync()
+    } catch {
+      this.offline = true
+    }
   }
 
   logout(): void {
     this.client = undefined
     this.user = undefined
+    this.cachedUser = undefined
+    this.offline = false
     this.subjects.clear()
     this.assignments.clear()
     this.studyMaterials.clear()
+    this.markers = { ...EMPTY_MARKERS }
+    this.store?.clearAll()
   }
 
   private loadSubjects(subjects: ParsedSubject[]): void {
@@ -154,32 +252,76 @@ export class Session {
     }
   }
 
-  /** Fills the local cache; `updatedAfter` is threaded through for incremental syncs. */
-  async sync(): Promise<{ subjects: number; assignments: number; updatedAt: string }> {
+  /** Flushes queued offline writes, then pulls changes since the last sync markers. */
+  async sync(): Promise<{
+    subjects: number
+    assignments: number
+    updatedAt: string
+    pendingSent: number
+    offline: boolean
+  }> {
     if (this.client === undefined) {
       throw new Error('not logged in')
     }
-    const subjectResult = await this.client.subjects()
-    this.loadSubjects(subjectResult.subjects)
+    const client = this.client
 
-    const assignmentResult = await this.client.assignments()
-    this.assignments.clear()
+    let pendingSent = 0
+    if (this.store !== undefined) {
+      const flushed = await flushPendingProgress(this.store.db, (progress) =>
+        client.sendProgress(progress),
+      )
+      pendingSent = flushed.sent
+    }
+
+    const subjectResult = await client.subjects(this.markers.subjectsUpdatedAfter)
+    for (const subject of subjectResult.subjects) {
+      this.subjects.set(subject.id, subject)
+    }
+    this.store?.saveSubjects(subjectResult.subjects)
+    this.markers.subjectsUpdatedAfter = subjectResult.updatedAt
+
+    const assignmentResult = await client.assignments(this.markers.assignmentsUpdatedAfter)
     for (const assignment of assignmentResult.assignments) {
       this.assignments.set(assignment.id, assignment)
     }
+    this.store?.saveAssignments(assignmentResult.assignments)
+    this.markers.assignmentsUpdatedAfter = assignmentResult.updatedAt
 
-    const studyResult = await this.client.studyMaterials()
-    this.studyMaterials.clear()
+    const studyResult = await client.studyMaterials(this.markers.studyMaterialsUpdatedAfter)
     for (const material of studyResult.studyMaterials) {
       this.studyMaterials.set(material.subjectId, material)
     }
+    this.store?.saveStudyMaterials(studyResult.studyMaterials)
+    this.markers.studyMaterialsUpdatedAfter = studyResult.updatedAt
 
+    this.store?.saveMarkers(this.markers)
     this.lastSync = new Date().toISOString()
+    this.offline = false
 
     return {
       subjects: this.subjects.size,
       assignments: this.assignments.size,
       updatedAt: assignmentResult.updatedAt,
+      pendingSent,
+      offline: false,
+    }
+  }
+
+  /** Sends progress; on failure queues it for the next sync (offline support). */
+  private async sendProgress(progress: Progress): Promise<void> {
+    if (this.client === undefined) {
+      return
+    }
+    try {
+      await this.client.sendProgress(progress)
+      this.offline = false
+      this.lastSendError = undefined
+    } catch (error) {
+      this.lastSendError = error instanceof Error ? error.message : String(error)
+      this.offline = true
+      if (this.store !== undefined) {
+        enqueueProgress(this.store.db, progress)
+      }
     }
   }
 
@@ -436,16 +578,15 @@ export class Session {
     }
 
     const createdAt = Math.trunc(Date.now() / 1000)
-    if (this.client !== undefined) {
-      await this.client.sendProgress({
-        assignmentId,
-        isLesson: true,
-        meaningWrongCount: 0,
-        readingWrongCount: 0,
-        createdAt,
-      })
-    }
+    await this.sendProgress({
+      assignmentId,
+      isLesson: true,
+      meaningWrongCount: 0,
+      readingWrongCount: 0,
+      createdAt,
+    })
     this.assignments.set(assignmentId, { ...assignment, startedAt: createdAt })
+    this.store?.saveAssignments([{ ...assignment, startedAt: createdAt }])
     return { startedAt: createdAt }
   }
 
@@ -462,9 +603,13 @@ export class Session {
       tasks: entry.primaryReading === undefined ? ['meaning'] : ['meaning', 'reading'],
     }))
 
-    this.reviewEngine = new ReviewEngine(items, (item, wrongs) => {
-      void this.completeReviewItem(item, wrongs)
-    })
+    this.reviewEngine = new ReviewEngine(
+      items,
+      (item, wrongs) => {
+        void this.completeReviewItem(item, wrongs)
+      },
+      { groupTasks: this.appSettings.groupMeaningReading },
+    )
     return this.reviewState()
   }
 
@@ -473,21 +618,15 @@ export class Session {
     item: EngineItem,
     wrongs: { meaning: number; reading: number },
   ): Promise<void> {
-    try {
-      if (this.client !== undefined) {
-        await this.client.sendProgress({
-          assignmentId: item.assignmentId,
-          isLesson: false,
-          meaningWrongCount: wrongs.meaning,
-          readingWrongCount: wrongs.reading,
-          createdAt: Math.trunc(Date.now() / 1000),
-        })
-      }
-      this.assignments.delete(item.assignmentId)
-      this.lastSendError = undefined
-    } catch (error) {
-      this.lastSendError = error instanceof Error ? error.message : String(error)
-    }
+    await this.sendProgress({
+      assignmentId: item.assignmentId,
+      isLesson: false,
+      meaningWrongCount: wrongs.meaning,
+      readingWrongCount: wrongs.reading,
+      createdAt: Math.trunc(Date.now() / 1000),
+    })
+    this.assignments.delete(item.assignmentId)
+    this.store?.deleteAssignments([item.assignmentId])
   }
 
   private requireEngine(): ReviewEngine {

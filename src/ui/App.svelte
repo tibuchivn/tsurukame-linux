@@ -8,6 +8,7 @@
 
   export let demo = false
   export let loggedIn = false
+  export let offline = false
 
   let view: 'dashboard' | 'lessons' | 'reviews' | 'subject' = 'dashboard'
   let subjectId = 0
@@ -38,6 +39,7 @@
     {:else}
       <Dashboard
         {demo}
+        {offline}
         onLogout={logout}
         onOpenLessons={() => (view = 'lessons')}
         onOpenReviews={() => (view = 'reviews')}

@@ -132,6 +132,8 @@ describe('Session review flow (demo data)', () => {
     // Answer the first subject fully (meaning + reading).
     session.reviewAnswer('sun')
     session.reviewAnswer('nichi')
+    // Completion runs through an async send, so let the microtask queue settle.
+    await new Promise((resolve) => setTimeout(resolve, 0))
 
     expect(session.queue('reviews').length).toBe(before - 1)
   })

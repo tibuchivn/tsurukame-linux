@@ -53,12 +53,25 @@ export class ReviewEngine {
   constructor(
     items: EngineItem[],
     onItemComplete: (item: EngineItem, wrongs: { meaning: number; reading: number }) => void | Promise<void> = () => {},
+    options: { groupTasks?: boolean } = {},
   ) {
     this.items = items
     this.onItemComplete = onItemComplete
-    this.queue = items.flatMap((item, itemIndex) =>
-      item.tasks.map((task) => ({ item, task, itemIndex })),
-    )
+    // groupTasks (iOS: groupMeaningReading) asks meaning+reading back-to-back;
+    // otherwise all meanings are asked first, then all readings.
+    this.queue =
+      options.groupTasks === false
+        ? [
+            ...items.flatMap((item, itemIndex) =>
+              item.tasks.includes('meaning') ? [{ item, task: 'meaning' as TaskType, itemIndex }] : [],
+            ),
+            ...items.flatMap((item, itemIndex) =>
+              item.tasks.includes('reading') ? [{ item, task: 'reading' as TaskType, itemIndex }] : [],
+            ),
+          ]
+        : items.flatMap((item, itemIndex) =>
+            item.tasks.map((task) => ({ item, task, itemIndex })),
+          )
     this.currentTask = this.queue.shift() ?? null
   }
 

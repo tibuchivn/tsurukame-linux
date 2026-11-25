@@ -9,10 +9,17 @@ if (target === null) {
 }
 const root: HTMLElement = target
 
+interface BootState {
+  demo: boolean
+  loggedIn: boolean
+  offline: boolean
+}
+
 async function start(): Promise<void> {
-  let state = { demo: false, loggedIn: false }
+  let state: BootState = { demo: false, loggedIn: false, offline: false }
   try {
-    state = await api.state()
+    const loaded = await api.state()
+    state = { demo: loaded.demo, loggedIn: loaded.loggedIn, offline: loaded.offline ?? false }
   } catch {
     // Sidecar not up yet: render the login screen and let the user retry.
   }
