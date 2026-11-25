@@ -2,6 +2,8 @@
 // sidecar (API + session) alive for as long as the app runs.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::fs::OpenOptions;
+use std::io::Write;
 use std::net::TcpStream;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -11,6 +13,49 @@ use std::time::Duration;
 use tauri::{Manager, RunEvent};
 
 struct Sidecar(Mutex<Option<Child>>);
+
+/// Same file the Node sidecar appends to, so a desktop launch (no terminal) still
+/// leaves a trace of what the shell did.
+fn log_line(message: &str) {
+    eprintln!("tsurukame: {message}");
+
+    let path = std::env::var("TSURUKAME_LOG")
+        .map(PathBuf::from)
+        .ok()
+        .or_else(|| {
+            std::env::var("XDG_DATA_HOME")
+                .ok()
+                .map(PathBuf::from)
+                .map(|base| base.join("tsurukame").join("log").join("server.log"))
+        })
+        .or_else(|| {
+            std::env::var("HOME").ok().map(|home| {
+                PathBuf::from(home)
+                    .join(".local")
+                    .join("share")
+                    .join("tsurukame")
+                    .join("log")
+                    .join("server.log")
+            })
+        });
+
+    if let Some(path) = path {
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&path) {
+            let _ = writeln!(file, "{} [shell] {message}", now_iso());
+        }
+    }
+}
+
+fn now_iso() -> String {
+    // Seconds since the epoch is enough to correlate with the sidecar lines.
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    format!("epoch+{}", now.as_secs())
+}
 
 /// Where the sidecar script lives and what its working directory should be.
 /// Dev: `<repo>/dist/server.mjs`, run from `<repo>`.
@@ -85,20 +130,21 @@ fn find_node() -> Option<PathBuf> {
 fn start_sidecar(app: &tauri::AppHandle) -> Option<Child> {
     if port_is_open() {
         // A dev server is already serving the API; do not spawn a second one.
+        log_line("port 8787 already serves the API — not spawning a second sidecar");
         return None;
     }
 
     let (server, working_dir) = sidecar_location(app)?;
     if !server.exists() {
-        eprintln!(
-            "tsurukame: sidecar not found at {} — run `npm run build:server` (dev) or reinstall",
+        log_line(&format!(
+            "sidecar not found at {} — run `npm run build:server` (dev) or reinstall",
             server.display()
-        );
+        ));
         return None;
     }
 
     let node = find_node()?;
-    let mut command = Command::new(node);
+    let mut command = Command::new(&node);
     command
         .arg(&server)
         .current_dir(&working_dir)
@@ -108,10 +154,22 @@ fn start_sidecar(app: &tauri::AppHandle) -> Option<Child> {
         command.arg("--demo");
     }
 
+    log_line(&format!(
+        "spawning sidecar {} with {} in {}",
+        server.display(),
+        node.display(),
+        working_dir.display()
+    ));
+
     match command.spawn() {
-        Ok(child) => Some(child),
+        Ok(child) => {
+            log_line(&format!("sidecar started (pid {})", child.id()));
+            Some(child)
+        }
         Err(error) => {
-            eprintln!("tsurukame: could not start the sidecar (is `node` installed?): {error}");
+            log_line(&format!(
+                "could not start the sidecar (is `node` installed?): {error}"
+            ));
             None
         }
     }

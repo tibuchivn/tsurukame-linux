@@ -28,10 +28,18 @@ export interface DashboardData {
   dueSubjects: QueueEntry[]
 }
 
+export interface SyncProgress {
+  active: boolean
+  phase: string
+  done: number
+  total: number
+}
+
 export interface AppState {
   demo: boolean
   loggedIn: boolean
   offline?: boolean
+  syncing?: SyncProgress
 }
 
 export interface AppSettings {

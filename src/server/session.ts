@@ -29,6 +29,7 @@ import {
 import { SrsStage, stageName } from '../srs/srsStage.js'
 import { DEMO_ASSIGNMENTS, DEMO_SUBJECTS, DEMO_USER } from './demoData.js'
 import { buildStats, type Stats } from './stats.js'
+import { logError, logInfo, logWarn } from '../log.js'
 import { parseAssignment, parseSubject, parseUser } from '../api/parse.js'
 
 export interface QueueEntry {
@@ -151,6 +152,13 @@ export class Session {
   private offline = false
   private lastSync?: string
   private readonly fetchImpl?: typeof fetch
+  /** Live progress for the first, expensive sync (subjects/assignments/notes). */
+  private syncState: { active: boolean; phase: string; done: number; total: number } = {
+    active: false,
+    phase: 'idle',
+    done: 0,
+    total: 0,
+  }
 
   constructor(options: SessionOptions = {}) {
     this.demo = options.demo ?? false
@@ -175,7 +183,14 @@ export class Session {
       if (snapshot.user !== undefined) {
         this.cachedUser = snapshot.user as User
       }
+      logInfo('cache loaded', {
+        db: options.dbPath,
+        subjects: snapshot.subjects.length,
+        assignments: snapshot.assignments.length,
+        schemaVersion: snapshot.schemaVersion,
+      })
     }
+    logInfo('session created', { demo: this.demo, settings: this.settingsFile })
   }
 
   /** Queue-facing view of the persisted settings. */
@@ -185,6 +200,11 @@ export class Session {
       prioritizeCurrentLevel: this.appSettings.prioritizeCurrentLevel,
       lessonOrder: this.appSettings.lessonOrder,
     }
+  }
+
+  /** `{active, phase, done, total}` while a sync is running; polled by the UI. */
+  syncProgress(): { active: boolean; phase: string; done: number; total: number } {
+    return { ...this.syncState }
   }
 
   isOffline(): boolean {
@@ -224,12 +244,19 @@ export class Session {
 
     const client = new WaniKaniClient({ token, fetchImpl: this.fetchImpl })
     this.client = client
+    const loginStart = Date.now()
+    logInfo('login started')
 
     try {
       this.user = await client.user()
       this.cachedUser = this.user
       this.store?.saveUser(this.user)
       this.offline = false
+      logInfo('login: user fetched', {
+        username: this.user.username,
+        level: this.user.level,
+        ms: Date.now() - loginStart,
+      })
     } catch (error) {
       // Offline start: fall back to the cached account instead of forcing a login.
       if (this.cachedUser === undefined) {
@@ -238,12 +265,20 @@ export class Session {
       }
       this.user = this.cachedUser
       this.offline = true
+      logWarn('login: using cached account (offline)', {
+        error: error instanceof Error ? error.message : String(error),
+      })
     }
 
     try {
-      await this.sync()
-    } catch {
+      const summary = await this.sync()
+      logInfo('login finished', { ...summary, ms: Date.now() - loginStart })
+    } catch (error) {
       this.offline = true
+      logError('login: sync failed', {
+        error: error instanceof Error ? error.message : String(error),
+        ms: Date.now() - loginStart,
+      })
     }
   }
 
@@ -266,8 +301,25 @@ export class Session {
     }
   }
 
-  /** Flushes queued offline writes, then pulls changes since the last sync markers. */
+  /**
+   * Flushes queued offline writes, then pulls changes since the last sync markers.
+   * Always clears the progress flag, even when the network dies mid-sync.
+   */
   async sync(): Promise<{
+    subjects: number
+    assignments: number
+    updatedAt: string
+    pendingSent: number
+    offline: boolean
+  }> {
+    try {
+      return await this.runSync()
+    } finally {
+      this.syncState = { active: false, phase: 'idle', done: 0, total: 0 }
+    }
+  }
+
+  private async runSync(): Promise<{
     subjects: number
     assignments: number
     updatedAt: string
@@ -287,28 +339,66 @@ export class Session {
       pendingSent = flushed.sent
     }
 
-    const subjectResult = await client.subjects(this.markers.subjectsUpdatedAfter)
+    this.syncState = { active: true, phase: 'subjects', done: 0, total: 0 }
+    const phaseStart = Date.now()
+    const subjectResult = await client.subjects(this.markers.subjectsUpdatedAfter, (fetched, total) => {
+      this.syncState = { active: true, phase: 'subjects', done: fetched, total }
+    })
+    this.syncState = {
+      active: true,
+      phase: 'subjects-save',
+      done: subjectResult.subjects.length,
+      total: subjectResult.subjects.length,
+    }
     for (const subject of subjectResult.subjects) {
       this.subjects.set(subject.id, subject)
     }
     this.store?.saveSubjects(subjectResult.subjects)
     this.markers.subjectsUpdatedAfter = subjectResult.updatedAt
+    logInfo('sync: subjects', {
+      received: subjectResult.subjects.length,
+      cached: this.subjects.size,
+      ms: Date.now() - phaseStart,
+    })
 
-    const assignmentResult = await client.assignments(this.markers.assignmentsUpdatedAfter)
+    this.syncState = { active: true, phase: 'assignments', done: 0, total: 0 }
+    const assignmentsStart = Date.now()
+    const assignmentResult = await client.assignments(
+      this.markers.assignmentsUpdatedAfter,
+      (fetched, total) => {
+        this.syncState = { active: true, phase: 'assignments', done: fetched, total }
+      },
+    )
     for (const assignment of assignmentResult.assignments) {
       this.assignments.set(assignment.id, assignment)
     }
     this.store?.saveAssignments(assignmentResult.assignments)
     this.markers.assignmentsUpdatedAfter = assignmentResult.updatedAt
+    logInfo('sync: assignments', {
+      received: assignmentResult.assignments.length,
+      ms: Date.now() - assignmentsStart,
+    })
 
-    const studyResult = await client.studyMaterials(this.markers.studyMaterialsUpdatedAfter)
+    this.syncState = { active: true, phase: 'study-materials', done: 0, total: 0 }
+    const studyStart = Date.now()
+    const studyResult = await client.studyMaterials(
+      this.markers.studyMaterialsUpdatedAfter,
+      (fetched, total) => {
+        this.syncState = { active: true, phase: 'study-materials', done: fetched, total }
+      },
+    )
     for (const material of studyResult.studyMaterials) {
       this.studyMaterials.set(material.subjectId, material)
     }
     this.store?.saveStudyMaterials(studyResult.studyMaterials)
     this.markers.studyMaterialsUpdatedAfter = studyResult.updatedAt
+    logInfo('sync: study materials', {
+      received: studyResult.studyMaterials.length,
+      ms: Date.now() - studyStart,
+    })
 
     this.store?.saveMarkers(this.markers)
+    this.syncState = { active: false, phase: 'idle', done: 0, total: 0 }
     this.lastSync = new Date().toISOString()
     this.offline = false
 

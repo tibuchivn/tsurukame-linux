@@ -121,7 +121,10 @@ export class WaniKaniClient {
   }
 
   /** Walks `pages.next_url` to the end, like the original `pagedQuery`. */
-  private async pagedQuery<T>(url: string): Promise<PagedResult<T>> {
+  private async pagedQuery<T>(
+    url: string,
+    onPage?: (fetched: number, total: number) => void,
+  ): Promise<PagedResult<T>> {
     const data: T[] = []
     let nextUrl: string | null = url
     let updatedAt = ''
@@ -129,6 +132,7 @@ export class WaniKaniClient {
     while (nextUrl !== null) {
       const page: PaginatedResponse<T> = await this.request<PaginatedResponse<T>>(nextUrl)
       data.push(...page.data)
+      onPage?.(data.length, page.total_count ?? data.length)
       if (page.data_updated_at !== null && page.data_updated_at > updatedAt) {
         updatedAt = page.data_updated_at
       }
@@ -143,9 +147,13 @@ export class WaniKaniClient {
     return parseUser(response.data)
   }
 
-  async subjects(updatedAfter = ''): Promise<{ subjects: ParsedSubject[]; updatedAt: string }> {
+  async subjects(
+    updatedAfter = '',
+    onPage?: (fetched: number, total: number) => void,
+  ): Promise<{ subjects: ParsedSubject[]; updatedAt: string }> {
     const result = await this.pagedQuery<SubjectResource>(
       this.url('/subjects', { hidden: 'false', updated_after: updatedAfter }),
+      onPage,
     )
 
     const subjects: ParsedSubject[] = []
@@ -162,9 +170,13 @@ export class WaniKaniClient {
     return { subjects, updatedAt: result.updatedAt === '' ? updatedAfter : result.updatedAt }
   }
 
-  async assignments(updatedAfter = ''): Promise<{ assignments: Assignment[]; updatedAt: string }> {
+  async assignments(
+    updatedAfter = '',
+    onPage?: (fetched: number, total: number) => void,
+  ): Promise<{ assignments: Assignment[]; updatedAt: string }> {
     const result = await this.pagedQuery<AssignmentResource>(
       this.url('/assignments', { updated_after: updatedAfter }),
+      onPage,
     )
 
     const assignments: Assignment[] = []
@@ -180,9 +192,11 @@ export class WaniKaniClient {
 
   async studyMaterials(
     updatedAfter = '',
+    onPage?: (fetched: number, total: number) => void,
   ): Promise<{ studyMaterials: StudyMaterial[]; updatedAt: string }> {
     const result = await this.pagedQuery<StudyMaterialResource>(
       this.url('/study_materials', { updated_after: updatedAfter }),
+      onPage,
     )
 
     const studyMaterials = result.data.map((resource) => ({

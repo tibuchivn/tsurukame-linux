@@ -8,16 +8,49 @@ import { t } from './i18n'
   let token = ''
   let error = ''
   let busy = false
+  let syncText = ''
+
+  function describeSync(phase: string, done: number, total: number): string {
+    if (phase === 'subjects') {
+      return $t('sync.subjects', { done, total })
+    }
+    if (phase === 'assignments') {
+      return $t('sync.assignments', { done, total })
+    }
+    if (phase === 'study-materials') {
+      return $t('sync.studyMaterials', { done, total })
+    }
+    if (phase === 'subjects-save') {
+      return $t('sync.saving')
+    }
+    return $t('sync.starting')
+  }
 
   async function submit(): Promise<void> {
     busy = true
     error = ''
+    syncText = $t('sync.starting')
+    // The first sync downloads the whole catalogue, so keep the user informed
+    // instead of leaving a frozen "Checking…" label on screen.
+    const poll = setInterval(async () => {
+      try {
+        const state = await api.state()
+        if (state.syncing?.active === true) {
+          syncText = describeSync(state.syncing.phase, state.syncing.done, state.syncing.total)
+        }
+      } catch {
+        // The sidecar is busy; try again on the next tick.
+      }
+    }, 600)
+
     try {
       await api.login(token)
       onLoggedIn()
     } catch (caught) {
       error = caught instanceof Error ? caught.message : String(caught)
     } finally {
+      clearInterval(poll)
+      syncText = ''
       busy = false
     }
   }
@@ -40,6 +73,9 @@ import { t } from './i18n'
     <button type="submit" disabled={busy || (!demo && token.trim() === '')}>
       {busy ? $t('login.checking') : $t('login.submit')}
     </button>
+    {#if busy && syncText}
+      <p class="muted sync">{$t('sync.title')} {syncText}</p>
+    {/if}
   </form>
 </section>
 
@@ -59,6 +95,11 @@ import { t } from './i18n'
   button {
     margin-top: 0.9rem;
     width: 100%;
+  }
+
+  .sync {
+    margin: 0.6rem 0 0;
+    font-variant-numeric: tabular-nums;
   }
 
   .demo {

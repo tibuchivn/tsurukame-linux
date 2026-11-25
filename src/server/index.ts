@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { extname, join, normalize, resolve } from 'node:path'
 
+import { logInfo, logPath } from '../log.js'
 import { Session } from './session.js'
 
 const port = Number(process.env.PORT ?? 8787)
@@ -91,7 +92,12 @@ const server = createServer(async (req, res) => {
 
   try {
     if (req.method === 'GET' && url.pathname === '/api/state') {
-      send(200, { demo, loggedIn: session.isLoggedIn, offline: session.isOffline() })
+      send(200, {
+        demo,
+        loggedIn: session.isLoggedIn,
+        offline: session.isOffline(),
+        syncing: session.syncProgress(),
+      })
       return
     }
 
@@ -276,7 +282,13 @@ const server = createServer(async (req, res) => {
 })
 
 server.listen(port, '127.0.0.1', () => {
-  console.log(`tsurukame sidecar listening on http://127.0.0.1:${port}${demo ? ' (demo data)' : ''}`)
+  logInfo('sidecar listening', {
+    url: `http://127.0.0.1:${port}`,
+    demo,
+    node: process.version,
+    db: dbPath,
+    log: logPath(),
+  })
 })
 
 // If the desktop shell exits without a clean shutdown, this process is reparented
