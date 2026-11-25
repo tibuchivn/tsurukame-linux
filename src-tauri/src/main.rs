@@ -12,19 +12,19 @@ use tauri::{Manager, RunEvent};
 
 struct Sidecar(Mutex<Option<Child>>);
 
-/// Project root in a dev build; next to the executable in a release build
-/// (where the packaging step places `dist/`).
-fn project_root() -> PathBuf {
+/// Where the sidecar script lives and what its working directory should be.
+/// Dev: `<repo>/dist/server.mjs`, run from `<repo>`.
+/// Release: `<resource dir>/server.mjs` (Tauri unpacks `bundle.resources` there).
+fn sidecar_location(app: &tauri::AppHandle) -> Option<(PathBuf, PathBuf)> {
     if cfg!(debug_assertions) {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .expect("src-tauri has a parent")
-            .to_path_buf()
+            .to_path_buf();
+        Some((root.join("dist").join("server.mjs"), root))
     } else {
-        std::env::current_exe()
-            .ok()
-            .and_then(|exe| exe.parent().map(PathBuf::from))
-            .unwrap_or_else(|| PathBuf::from("."))
+        let dir = app.path().resource_dir().ok()?;
+        Some((dir.join("server.mjs"), dir))
     }
 }
 
@@ -36,47 +36,94 @@ fn port_is_open() -> bool {
     .is_ok()
 }
 
-fn start_sidecar() -> Option<Child> {
+/// Finds a Node runtime: PATH first, then the usual packaged locations, then the
+/// Hermes-managed toolchains this project was developed against (a desktop launch
+/// often has a much smaller PATH than the shell).
+fn which_on_path(name: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path)
+        .map(|dir| dir.join(name))
+        .find(|candidate| candidate.is_file())
+}
+
+fn find_node() -> Option<PathBuf> {
+    if let Ok(configured) = std::env::var("TSURUKAME_NODE") {
+        if !configured.is_empty() {
+            return Some(PathBuf::from(configured));
+        }
+    }
+
+    if which_on_path("node").is_some() {
+        return Some(PathBuf::from("node"));
+    }
+
+    let mut candidates: Vec<PathBuf> = vec![
+        PathBuf::from("/usr/bin/node"),
+        PathBuf::from("/usr/local/bin/node"),
+        PathBuf::from("/usr/bin/nodejs"),
+    ];
+
+    // Fall back to the toolchains Hermes manages on this machine (a desktop launch
+    // usually has a much smaller PATH than the shell did).
+    if let Ok(home) = std::env::var("HOME") {
+        let tools = PathBuf::from(home).join(".hermes").join("tools");
+        if let Ok(entries) = std::fs::read_dir(&tools) {
+            let mut managed: Vec<PathBuf> = entries
+                .flatten()
+                .map(|entry| entry.path().join("bin").join("node"))
+                .filter(|candidate| candidate.is_file())
+                .collect();
+            managed.sort();
+            managed.reverse();
+            candidates.extend(managed);
+        }
+    }
+
+    candidates.into_iter().find(|candidate| candidate.is_file())
+}
+
+fn start_sidecar(app: &tauri::AppHandle) -> Option<Child> {
     if port_is_open() {
         // A dev server is already serving the API; do not spawn a second one.
         return None;
     }
 
-    let root = project_root();
-    let server = root.join("dist").join("server.mjs");
+    let (server, working_dir) = sidecar_location(app)?;
     if !server.exists() {
         eprintln!(
-            "tsurukame: sidecar not built at {} — run `npm run build:server`",
+            "tsurukame: sidecar not found at {} — run `npm run build:server` (dev) or reinstall",
             server.display()
         );
         return None;
     }
 
-    let demo = std::env::var("TSURUKAME_DEMO").is_ok();
-    let mut command = Command::new("node");
+    let node = find_node()?;
+    let mut command = Command::new(node);
     command
         .arg(&server)
-        .current_dir(&root)
+        .current_dir(&working_dir)
         .stdout(Stdio::null())
         .stderr(Stdio::inherit());
-    if demo {
+    if std::env::var("TSURUKAME_DEMO").is_ok() {
         command.arg("--demo");
     }
 
     match command.spawn() {
         Ok(child) => Some(child),
         Err(error) => {
-            eprintln!("tsurukame: could not start the sidecar: {error}");
+            eprintln!("tsurukame: could not start the sidecar (is `node` installed?): {error}");
             None
         }
     }
 }
 
 fn main() {
-    let sidecar = Sidecar(Mutex::new(start_sidecar()));
-
     tauri::Builder::default()
-        .manage(sidecar)
+        .setup(|app| {
+            let child = start_sidecar(app.handle());
+            app.manage(Sidecar(Mutex::new(child)));
+            Ok(())
+        })
         .build(tauri::generate_context!())
         .expect("failed to build the Tauri application")
         .run(|app_handle, event| {

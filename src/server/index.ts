@@ -170,3 +170,13 @@ const server = createServer(async (req, res) => {
 server.listen(port, '127.0.0.1', () => {
   console.log(`tsurukame sidecar listening on http://127.0.0.1:${port}${demo ? ' (demo data)' : ''}`)
 })
+
+// If the desktop shell exits without a clean shutdown, this process is reparented
+// (to init or to a session subreaper). Exit then, rather than lingering as an
+// orphan that keeps port 8787 busy and makes the next launch talk to a stale session.
+const initialParentPid = process.ppid
+setInterval(() => {
+  if (process.ppid !== initialParentPid) {
+    process.exit(0)
+  }
+}, 2000)

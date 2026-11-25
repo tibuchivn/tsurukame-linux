@@ -79,6 +79,24 @@ và kill sidecar khi thoát. Webview chạy trên `tauri://localhost` nên UI g�
 **Nợ kỹ thuật:** bản release hiện cần `node` trên PATH. Muốn .deb tự chứa thì phải bundle
 node (thêm ~90MB) hoặc chuyển session/sidecar sang Rust — chưa làm.
 
+### Cài bản .deb
+
+```bash
+npx tauri build --bundles deb
+sudo dpkg -i src-tauri/target/release/bundle/deb/Tsurukame_0.1.0_amd64.deb
+tsurukame-linux        # hoặc bấm icon "Tsurukame" trong menu ứng dụng
+sudo apt remove tsurukame   # gỡ
+```
+
+Gói cài vào `/usr/bin/tsurukame-linux`, `/usr/lib/Tsurukame/server.mjs`, `/usr/share/applications`.
+
+Runtime cần Node: shell tìm `node` theo PATH, rồi `/usr/bin/node`, `/usr/local/bin/node`,
+`/usr/bin/nodejs`, cuối cùng là các bản trong `~/.hermes/tools/node-*/bin/node`.
+Override bằng biến `TSURUKAME_NODE=/đường/dẫn/node`.
+
+Sidecar có watchdog: nếu shell bị kill không sạch, tiến trình node tự thoát khi bị reparent,
+không giữ port 8787 (nếu không, lần mở sau sẽ nói chuyện với session cũ).
+
 Golden corpus (`oracle/fixtures/answer_checker.golden.jsonl`) được commit, nên CI chỉ
 cần Node — không cần Swift.
 
