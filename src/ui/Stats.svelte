@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
 
   import { api, type Stats } from './api'
+  import { localeTag, t } from './i18n'
 
   export let onBack: () => void
 
@@ -17,7 +18,7 @@
   })
 
   function dayLabel(epochSeconds: number): string {
-    return new Date(epochSeconds * 1000).toLocaleDateString('vi-VN', {
+    return new Date(epochSeconds * 1000).toLocaleDateString($localeTag, {
       weekday: 'short',
       day: '2-digit',
       month: '2-digit',
@@ -25,14 +26,14 @@
   }
 
   function hourLabel(epochSeconds: number): string {
-    return new Date(epochSeconds * 1000).toLocaleTimeString('vi-VN', {
+    return new Date(epochSeconds * 1000).toLocaleTimeString($localeTag, {
       hour: '2-digit',
       minute: '2-digit',
     })
   }
 
   function fullDate(epochSeconds: number): string {
-    return new Date(epochSeconds * 1000).toLocaleString('vi-VN', {
+    return new Date(epochSeconds * 1000).toLocaleString($localeTag, {
       weekday: 'long',
       day: '2-digit',
       month: '2-digit',
@@ -63,10 +64,15 @@
 
 <header>
   <div>
-    <h1>Thống kê</h1>
-    <p class="muted">Level {stats?.level ?? '—'} · cập nhật {stats ? hourLabel(stats.generatedAt) : '…'}</p>
+    <h1>{$t('stats.title')}</h1>
+    <p class="muted">
+      {$t('stats.updated', {
+        level: stats?.level ?? '—',
+        time: stats ? hourLabel(stats.generatedAt) : '…',
+      })}
+    </p>
   </div>
-  <button class="secondary" on:click={onBack}>Quay lại</button>
+  <button class="secondary" on:click={onBack}>{$t('common.back')}</button>
 </header>
 
 {#if error}
@@ -76,35 +82,35 @@
 {#if stats}
   <section class="tiles">
     <div class="card tile">
-      <span class="muted">Review bây giờ</span>
+      <span class="muted">{$t('stats.reviewsNow')}</span>
       <strong>{stats.reviewsAvailable}</strong>
     </div>
     <div class="card tile">
-      <span class="muted">Lesson còn lại</span>
+      <span class="muted">{$t('stats.lessonsLeft')}</span>
       <strong>{stats.lessonsAvailable}</strong>
     </div>
     <div class="card tile">
-      <span class="muted">Đã burn</span>
+      <span class="muted">{$t('stats.burned')}</span>
       <strong>{stats.burnedCount}</strong>
     </div>
     <div class="card tile">
-      <span class="muted">Tổng item đã mở</span>
+      <span class="muted">{$t('stats.opened')}</span>
       <strong>{stats.stageCounts.reduce((sum, entry) => sum + entry.count, 0)}</strong>
     </div>
   </section>
 
   <section class="card">
-    <h3>Dự báo level up</h3>
+    <h3>{$t('stats.levelUp')}</h3>
     {#if stats.levelForecast.totalKanji === 0}
       <p class="muted">
-        Chưa có kanji nào của level {stats.levelForecast.level} trong dữ liệu đã tải.
+        {$t('stats.noKanji', { level: stats.levelForecast.level })}
       </p>
     {:else}
       <p>
-        Kanji level {stats.levelForecast.level} đạt Guru:
+        {$t('stats.kanjiAtGuru', { level: stats.levelForecast.level })}
         <strong>{stats.levelForecast.passedKanji}/{stats.levelForecast.requiredKanji}</strong>
         <span class="muted">
-          (cần 90% của {stats.levelForecast.totalKanji} kanji)
+          ({$t('stats.kanjiRequired', { total: stats.levelForecast.totalKanji })})
         </span>
       </p>
     {/if}
@@ -117,25 +123,25 @@
       </div>
     {/if}
     {#if stats.levelForecast.totalKanji > 0 && stats.levelForecast.readyToLevelUp}
-      <p class="ok">Đã đủ điều kiện lên level — sẽ lên ở lần đồng bộ tới.</p>
+      <p class="ok">{$t('stats.ready')}</p>
     {:else if stats.levelForecast.totalKanji > 0 && stats.levelForecast.projectedAt !== undefined}
       <p>
-        Dự kiến đạt điều kiện: <strong>{fullDate(stats.levelForecast.projectedAt)}</strong>
-        <span class="muted">· còn {stats.levelForecast.remainingKanji} kanji phải lên Guru</span>
+        {$t('stats.projected')} <strong>{fullDate(stats.levelForecast.projectedAt)}</strong>
+        <span class="muted">· {$t('stats.remaining', { count: stats.levelForecast.remainingKanji })}</span>
       </p>
     {:else if stats.levelForecast.totalKanji > 0}
       <p class="muted">
-        Chưa tính được mốc: còn {stats.levelForecast.remainingKanji} kanji chưa có lịch ôn.
+        {$t('stats.noSchedule', { count: stats.levelForecast.remainingKanji })}
       </p>
     {/if}
   </section>
 
   <section class="card">
-    <h3>Phân bố SRS</h3>
+    <h3>{$t('stats.distribution')}</h3>
     <ul class="stages">
       {#each stats.stageCounts as entry}
         <li>
-          <span class="name">{entry.name}</span>
+          <span class="name">{$t(`stage.${entry.stage}`)}</span>
           <span class="track">
             <span
               class="fill"
@@ -148,7 +154,7 @@
         </li>
       {/each}
       {#if stats.stageCounts.length === 0}
-        <li class="muted">Chưa có item nào được mở.</li>
+        <li class="muted">{$t('stats.empty')}</li>
       {/if}
     </ul>
     <p class="muted">
@@ -159,7 +165,7 @@
   </section>
 
   <section class="card">
-    <h3>Review 24 giờ tới</h3>
+    <h3>{$t('stats.hourly')}</h3>
     <div class="chart">
       {#each stats.hourly as bucket, index}
         <div class="column" title={`${hourLabel(bucket.start)} · ${bucket.count} mục`}>
@@ -177,7 +183,7 @@
   </section>
 
   <section class="card">
-    <h3>Review 7 ngày tới</h3>
+    <h3>{$t('stats.daily')}</h3>
     <div class="chart">
       {#each stats.daily as bucket}
         <div class="column wide" title={`${dayLabel(bucket.start)} · ${bucket.count} mục`}>

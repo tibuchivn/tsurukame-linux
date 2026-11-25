@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
 
   import { api, type FormattedSegment, type SubjectDetail } from './api'
+  import { locale, t, tt } from './i18n'
 
   export let subjectId: number
   export let onBack: () => void
@@ -43,7 +44,7 @@
           .map((synonym) => synonym.trim())
           .filter((synonym) => synonym !== ''),
       })
-      noteStatus = 'Đã lưu'
+      noteStatus = tt('common.saved')
       if (detail !== null) {
         detail = {
           ...detail,
@@ -79,17 +80,19 @@
     const delta = epochSeconds - Math.trunc(Date.now() / 1000)
     const abs = Math.abs(delta)
     const units: Array<[number, string]> = [
-      [86_400, 'ngày'],
-      [3_600, 'giờ'],
-      [60, 'phút'],
+      [86_400, 'unit.day'],
+      [3_600, 'unit.hour'],
+      [60, 'unit.minute'],
     ]
-    for (const [size, label] of units) {
+    for (const [size, unitKey] of units) {
       if (abs >= size) {
-        const value = Math.round(abs / size)
-        return delta < 0 ? `${value} ${label} trước` : `sau ${value} ${label}`
+        return tt(delta < 0 ? 'relative.ago' : 'relative.in', {
+          value: Math.round(abs / size),
+          unit: tt(unitKey),
+        })
       }
     }
-    return delta < 0 ? 'vừa xong' : 'trong vài giây'
+    return tt(delta < 0 ? 'relative.now' : 'relative.seconds')
   }
 
   function renderSegments(segments: FormattedSegment[]): Array<{ text: string; classes: string }> {
@@ -105,14 +108,14 @@
     <h1>{detail ? `${detail.japanese || detail.slug} · ${detail.meanings[0] ?? ''}` : '…'}</h1>
     <p class="muted">
       {#if detail}
-        {detail.type} · Level {detail.level}
-        {#if detail.assignment}· {detail.assignment.stageName}{/if}
+        {detail.type} · {$t('common.level')} {detail.level}
+        {#if detail.assignment}· {$t(`stage.${detail.assignment.srsStage}`)}{/if}
       {:else}
-        đang tải…
+        {$t('common.loading')}
       {/if}
     </p>
   </div>
-  <button class="secondary" on:click={onBack}>Quay lại</button>
+  <button class="secondary" on:click={onBack}>{$t('common.back')}</button>
 </header>
 
 {#if error}
@@ -148,13 +151,13 @@
     <section class="card">
       <h3>SRS</h3>
       <p>
-        <span class="badge">{detail.assignment.stageName}</span>
+        <span class="badge">{$t(`stage.${detail.assignment.srsStage}`)}</span>
         {#if detail.assignment.isLessonStage}
-          <span class="muted">· chưa học</span>
+          <span class="muted">· {$t('detail.notLearned')}</span>
         {:else if detail.assignment.isBurned}
-          <span class="muted">· đã burned</span>
+          <span class="muted">· {$t('detail.burned')}</span>
         {:else}
-          <span class="muted">· review {relative(detail.assignment.availableAt)}</span>
+          <span class="muted">· {$t('detail.nextReview', { when: relative(detail.assignment.availableAt) })}</span>
         {/if}
       </p>
     </section>
@@ -162,7 +165,7 @@
 
   {#if detail.meaningMnemonic.length > 0}
     <section class="card">
-      <h3>Ghi nhớ nghĩa</h3>
+      <h3>{$t('detail.meaningMnemonic')}</h3>
       <p class="mnemonic">
         {#each renderSegments(detail.meaningMnemonic) as segment}
           <span class={segment.classes}>{segment.text}</span>
@@ -176,7 +179,7 @@
 
   {#if detail.readingMnemonic.length > 0}
     <section class="card">
-      <h3>Ghi nhớ cách đọc</h3>
+      <h3>{$t('detail.readingMnemonic')}</h3>
       <p class="mnemonic">
         {#each renderSegments(detail.readingMnemonic) as segment}
           <span class={segment.classes}>{segment.text}</span>
@@ -199,7 +202,7 @@
 
   {#if detail.contextSentences.length > 0}
     <section class="card">
-      <h3>Câu ví dụ</h3>
+      <h3>{$t('detail.sentences')}</h3>
       <ul class="sentences">
         {#each detail.contextSentences as sentence, position}
           <li
@@ -219,9 +222,9 @@
 
   {#if detail.components.length > 0 || detail.amalgamations.length > 0}
     <section class="card">
-      <h3>Thành phần</h3>
+      <h3>{$t('detail.components')}</h3>
       {#if detail.components.length > 0}
-        <p class="muted">Tạo thành từ</p>
+        <p class="muted">{$t('detail.madeFrom')}</p>
         <ul class="chips">
           {#each detail.components as part}
             <li><span class="jp">{part.japanese}</span> {part.meaning}</li>
@@ -229,7 +232,7 @@
         </ul>
       {/if}
       {#if detail.amalgamations.length > 0}
-        <p class="muted">Dùng trong</p>
+        <p class="muted">{$t('detail.usedIn')}</p>
         <ul class="chips">
           {#each detail.amalgamations.slice(0, 12) as part}
             <li><span class="jp">{part.japanese}</span> {part.meaning}</li>
@@ -240,21 +243,21 @@
   {/if}
 
   <section class="card">
-    <h3>Ghi chú của bạn</h3>
+    <h3>{$t('detail.notes')}</h3>
     <label class="field">
-      <span class="muted">Nghĩa (ghi chú tự do)</span>
-      <textarea rows="3" bind:value={noteDraft} placeholder="mẹo nhớ của bạn…"></textarea>
+      <span class="muted">{$t('detail.noteLabel')}</span>
+      <textarea rows="3" bind:value={noteDraft} placeholder={$t('detail.notePlaceholder')}></textarea>
     </label>
     <label class="field">
-      <span class="muted">Synonym (cách nhau bằng dấu phẩy)</span>
-      <input bind:value={synonymsDraft} placeholder="vd: mặt trời, ban ngày" />
+      <span class="muted">{$t('detail.synonymsLabel')}</span>
+      <input bind:value={synonymsDraft} placeholder={$t('detail.synonymsPlaceholder')} />
     </label>
     <div class="row">
-      <button on:click={saveNote} disabled={savingNote}>Lưu ghi chú</button>
+      <button on:click={saveNote} disabled={savingNote}>{$t('detail.saveNote')}</button>
       {#if noteStatus}<span class="muted">{noteStatus}</span>{/if}
     </div>
     {#if detail.studyMaterials?.readingNote}
-      <p class="muted">Cách đọc: {detail.studyMaterials.readingNote}</p>
+      <p class="muted">{$t('detail.readingNote')}: {detail.studyMaterials.readingNote}</p>
     {/if}
   </section>
 {/if}

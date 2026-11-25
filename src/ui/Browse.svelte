@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
 
   import { api, type BrowseEntry } from './api'
+  import { t } from './i18n'
 
   export let onBack: () => void
   export let onOpenSubject: (subjectId: number) => void
@@ -39,23 +40,23 @@
 
 <header>
   <div>
-    <h1>Tìm &amp; duyệt</h1>
-    <p class="muted">{items.length} kết quả · tìm theo chữ Hán, nghĩa, reading hoặc slug</p>
+    <h1>{$t('browse.title')}</h1>
+    <p class="muted">{$t('browse.results', { count: items.length })}</p>
   </div>
-  <button class="secondary" on:click={onBack}>Quay lại</button>
+  <button class="secondary" on:click={onBack}>{$t('common.back')}</button>
 </header>
 
 <section class="card filters">
   <input
-    placeholder="kanji, nghĩa, reading…"
+    placeholder={$t('browse.placeholder')}
     bind:value={query}
     on:input={onInput}
     autocomplete="off"
   />
   <select bind:value={level} on:change={() => void search()}>
-    <option value="">mọi level</option>
+    <option value="">{$t('browse.allLevels')}</option>
     {#each Array.from({ length: 60 }, (_, index) => index + 1) as levelNumber}
-      <option value={levelNumber}>level {levelNumber}</option>
+      <option value={levelNumber}>{$t('browse.levelOption', { level: levelNumber })}</option>
     {/each}
   </select>
 </section>
@@ -66,7 +67,7 @@
 
 <section class="card">
   {#if items.length === 0}
-    <p class="muted">{busy ? 'Đang tìm…' : 'Không có kết quả.'}</p>
+    <p class="muted">{$t(busy ? 'browse.searching' : 'browse.empty')}</p>
   {:else}
     <ul class="results">
       {#each items as entry}
@@ -86,7 +87,7 @@
             <br />
             <span class="muted">
               L{entry.level} · {entry.type}
-              {#if entry.stageName}· {entry.stageName}{/if}
+              {#if entry.srsStage !== undefined}· {$t(`stage.${entry.srsStage}`)}{/if}
             </span>
           </span>
         </li>

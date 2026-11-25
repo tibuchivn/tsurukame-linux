@@ -9,6 +9,9 @@ import type { SubjectType } from './srs/reviewItem.js'
 
 export type ReviewOrder = 'random' | 'level'
 
+/** UI language; 'vi' is the primary locale, 'en' the complete second one. */
+export type UiLocale = 'vi' | 'en'
+
 export interface AppSettings {
   /** Show kana-only vocabulary in reviews/lessons (iOS: showKanaOnlyVocab). */
   showKanaOnlyVocab: boolean
@@ -39,6 +42,8 @@ export interface AppSettings {
   fontSize: number
   /** Due-review selection order (iOS: reviewOrder). */
   reviewOrder: ReviewOrder
+  /** Interface language (not an iOS setting — the port ships two locales). */
+  uiLocale: UiLocale
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -57,6 +62,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   blurContextSentences: true,
   fontSize: 1,
   reviewOrder: 'level',
+  uiLocale: 'vi',
 }
 
 export const MIN_REVIEW_BATCH = 1
@@ -141,6 +147,7 @@ export function normalizeSettings(raw: unknown): AppSettings {
     blurContextSentences: bool(source.blurContextSentences, DEFAULT_SETTINGS.blurContextSentences),
     fontSize: clamp(source.fontSize, MIN_FONT_SIZE, MAX_FONT_SIZE, DEFAULT_SETTINGS.fontSize),
     reviewOrder: source.reviewOrder === 'random' ? 'random' : DEFAULT_SETTINGS.reviewOrder,
+    uiLocale: source.uiLocale === 'en' ? 'en' : 'vi',
   }
 }
 

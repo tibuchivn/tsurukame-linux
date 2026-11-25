@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
 
   import { api, type AnswerResult, type ReviewState, type ReviewSummary } from './api'
+  import { t, tt } from './i18n'
 
   export let onBack: () => void
 
@@ -41,19 +42,19 @@
   function describe(result: AnswerResult): string {
     switch (result.result) {
       case 'precise':
-        return 'Chính xác'
+        return tt('feedback.precise')
       case 'imprecise':
-        return 'Gần đúng — tính là đúng'
+        return tt('feedback.impreciseShort')
       case 'other_kanji_reading':
-        return 'Đó là reading của kanji, không phải của từ này'
+        return tt('feedback.kanjiReading')
       case 'mismatching_okurigana':
-        return 'Sai okurigana'
+        return tt('feedback.okurigana')
       case 'contains_invalid_characters':
-        return 'Có ký tự không hợp lệ'
+        return tt('feedback.invalidChars')
       case 'is_reading_but_want_meaning':
-        return 'Bạn gõ reading, câu hỏi cần nghĩa'
+        return tt('feedback.meaningExpected')
       default:
-        return 'Chưa đúng'
+        return tt('feedback.incorrect')
     }
   }
 
@@ -69,7 +70,7 @@
       feedbackKind = response.accepted ? 'ok' : 'bad'
       state = response.state
       if (response.sendError) {
-        error = `Không gửi được review lên WaniKani: ${response.sendError}`
+        error = tt('reviews.sendError', { error: response.sendError })
       }
       if (response.accepted) {
         answer = ''
@@ -127,20 +128,20 @@
 
 <header>
   <div>
-    <h1>Reviews</h1>
+    <h1>{$t('dashboard.queueReviews')}</h1>
     <p class="muted">
       {#if state}
-        {state.completed}/{state.total} xong · còn {state.remaining}
-        {#if state.wrappingUp}· đang wrap up{/if}
+        {$t('reviews.progress', { done: state.completed, total: state.total, left: state.remaining })}
+        {#if state.wrappingUp}· {$t('reviews.wrapUp')}{/if}
       {:else}
-        đang chuẩn bị…
+        {$t('reviews.preparing')}
       {/if}
     </p>
   </div>
   <div class="actions">
     <button class="secondary" on:click={undo} disabled={busy}>Undo</button>
     <button class="secondary" on:click={wrapUp} disabled={busy || state?.wrappingUp}>Wrap up</button>
-    <button class="secondary" on:click={quit}>Thoát</button>
+    <button class="secondary" on:click={quit}>{$t('reviews.quit')}</button>
   </div>
 </header>
 
@@ -150,24 +151,27 @@
 
 {#if state?.total === 0}
   <section class="card">
-    <p class="muted">Không có gì tới hạn để ôn.</p>
-    <button on:click={onBack}>Về dashboard</button>
+    <p class="muted">{$t('reviews.none')}</p>
+    <button on:click={onBack}>{$t('common.back')}</button>
   </section>
 {:else if summary}
   <section class="card">
-    <h2>Xong phiên ôn</h2>
+    <h2>{$t('reviews.summaryTitle')}</h2>
     <p>
-      Đã ôn <strong>{summary.reviewed}</strong>/{summary.total} mục
+      {$t('reviews.summaryBody', { reviewed: summary.reviewed, total: summary.total })}
       {#if showAccuracy}
-        · độ chính xác <strong>{summary.accuracy}%</strong>
-        ({summary.tasksCorrect}/{summary.tasksAnswered} câu)
+        · {$t('reviews.accuracy', {
+          accuracy: summary.accuracy,
+          correct: summary.tasksCorrect,
+          answered: summary.tasksAnswered,
+        })}
       {/if}
     </p>
     {#if summary.wrongCounts.length > 0}
-      <h3>Sai</h3>
+      <h3>{$t('reviews.wrongList')}</h3>
       <ul class="wrongs">
         {#each summary.wrongCounts as wrong}
-          <li>assignment {wrong.assignmentId} · {wrong.task} · {wrong.count} lần</li>
+          <li>assignment {wrong.assignmentId} · {wrong.task} · {wrong.count}×</li>
         {/each}
       </ul>
     {/if}
@@ -180,9 +184,9 @@
 
   <section class="card quiz">
     <p class="muted">
-      {state.question.taskType === 'meaning' ? 'Nghĩa của từ này là gì?' : 'Cách đọc của từ này?'}
+      {$t(state.question.taskType === 'meaning' ? 'reviews.question' : 'reviews.questionReading')}
       {#if state.question.wrongSoFar > 0}
-        · đã sai {state.question.wrongSoFar} lần
+        · {$t('reviews.wrongTimes', { count: state.question.wrongSoFar })}
       {/if}
     </p>
     <p class="jp hero">{state.question.japanese}</p>
@@ -191,20 +195,24 @@
     <form on:submit|preventDefault={submit}>
       <input
         bind:value={answer}
-        placeholder={state.question.taskType === 'meaning' ? 'gõ nghĩa tiếng Anh' : 'gõ reading (kana hoặc romaji)'}
+        placeholder={$t(
+          state.question.taskType === 'meaning'
+            ? 'lessons.meaningPlaceholder'
+            : 'reviews.readingPlaceholder',
+        )}
         autocomplete="off"
         autofocus
       />
       {#if feedback}
         <p class={feedbackKind === 'ok' ? 'ok' : 'error'}>{feedback}</p>
       {/if}
-      <button type="submit" disabled={busy || answer.trim() === ''}>Trả lời</button>
+      <button type="submit" disabled={busy || answer.trim() === ''}>{$t('reviews.answer')}</button>
     </form>
   </section>
 {:else if state?.finished}
   <section class="card">
-    <p class="muted">Phiên ôn đã kết thúc.</p>
-    <button on:click={onBack}>Về dashboard</button>
+    <p class="muted">{$t('reviews.end')}</p>
+    <button on:click={onBack}>{$t('common.back')}</button>
   </section>
 {/if}
 

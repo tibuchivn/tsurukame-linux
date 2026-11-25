@@ -25,6 +25,7 @@ Kế hoạch đầy đủ: `../PORT-PLAN.md`. Nguồn gốc oracle: `ORACLE-READ
 | M6b | Tauri desktop shell (cửa sổ webview + tự spawn sidecar, kill khi thoát) | ✅ chạy được (đã kiểm chứng: app tự spawn sidecar, webview nối API) |
 | M7 | settings đầy đủ (14 key hành vi: meaningFirst, lessonBatchSize, reviewItemsLimit, exactMatch, fontSize, blur, autoplay, reviewOrder…), màn Cài đặt riêng, review theo batch `reviewBatchSize`, màn Tìm & duyệt (search kanji/nghĩa/reading/level) | ✅ 10 test (291 total), kiểm chứng trên browser |
 | M9 | Thống kê: phân bố SRS theo stage, dự báo review 24h/7 ngày, dự báo level up (quy tắc 90% kanji đạt Guru, chọn mốc theo kanji cần cuối cùng) | ✅ 8 test (301 total), kiểm chứng trên browser |
+| M10 | i18n Việt/Anh: toàn bộ UI qua `src/ui/i18n.ts` (2 locale, cùng bộ key, nội suy `{param}`), chọn ngôn ngữ trong Cài đặt, lưu vào settings (uiLocale), tên SRS stage dịch theo stage number | ✅ 10 test (311 total), kiểm chứng cả 2 ngôn ngữ trên browser |
 
 Ghi chú: **Anki mode không được port** (không cần cho bản Linux) — không có toggle trong Settings và không có nhánh code nào cho nó.
 

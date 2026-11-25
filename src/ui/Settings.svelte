@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
 
   import { api, type AppSettings } from './api'
+  import { isLocale, setLocale, t, tt } from './i18n'
 
   export let onBack: () => void
 
@@ -26,7 +27,7 @@
       if (typeof partial.fontSize === 'number') {
         document.documentElement.style.setProperty('--jp-scale', String(settings.fontSize))
       }
-      saved = 'Đã lưu'
+      saved = tt('common.saved')
       setTimeout(() => (saved = ''), 1200)
     } catch (caught) {
       error = caught instanceof Error ? caught.message : String(caught)
@@ -47,14 +48,27 @@
     const target = event.currentTarget as HTMLInputElement
     void update({ [key]: Number(target.value) } as Partial<AppSettings>)
   }
+
+  function setLanguage(event: Event): void {
+    const target = event.currentTarget as HTMLSelectElement
+    const next = target.value
+    if (!isLocale(next)) {
+      return
+    }
+    // Apply before saving so the labels switch even if the write fails.
+    setLocale(next)
+    void update({ uiLocale: next })
+  }
 </script>
 
 <header>
   <div>
-    <h1>Cài đặt</h1>
-    <p class="muted">Lưu ở $XDG_CONFIG_HOME/tsurukame/settings.json {saved ? `· ${saved}` : ''}</p>
+    <h1>{$t('settings.title')}</h1>
+    <p class="muted">
+      {$t('settings.location')}{saved ? ` · ${saved}` : ''}
+    </p>
   </div>
-  <button class="secondary" on:click={onBack}>Quay lại</button>
+  <button class="secondary" on:click={onBack}>{$t('common.back')}</button>
 </header>
 
 {#if error}
@@ -63,10 +77,20 @@
 
 {#if settings}
   <section class="card">
-    <h3>Bài học</h3>
+    <h3>{$t('settings.language')}</h3>
+    <label class="setting">
+      <select value={settings.uiLocale} on:change={setLanguage}>
+        <option value="vi">{$t('settings.langVi')}</option>
+        <option value="en">{$t('settings.langEn')}</option>
+      </select>
+    </label>
+  </section>
+
+  <section class="card">
+    <h3>{$t('settings.lessons')}</h3>
     <label class="setting">
       <input type="checkbox" checked={settings.showKanaOnlyVocab} on:change={(e) => toggle('showKanaOnlyVocab', e)} />
-      Hiện kana-only vocabulary trong reviews/lessons
+      {$t('settings.showKanaOnly')}
     </label>
     <label class="setting">
       <input
@@ -74,10 +98,10 @@
         checked={settings.prioritizeCurrentLevel}
         on:change={(e) => toggle('prioritizeCurrentLevel', e)}
       />
-      Ưu tiên level hiện tại khi xếp lesson
+      {$t('settings.prioritizeLevel')}
     </label>
     <label class="setting">
-      Số lesson mỗi phiên
+      {$t('settings.lessonBatch')}
       <input
         class="number"
         type="number"
@@ -90,18 +114,18 @@
   </section>
 
   <section class="card">
-    <h3>Review</h3>
+    <h3>{$t('settings.review')}</h3>
     <label class="setting">
       <input
         type="checkbox"
         checked={settings.groupMeaningReading}
         on:change={(e) => toggle('groupMeaningReading', e)}
       />
-      Hỏi nghĩa rồi reading liền nhau cho cùng một từ
+      {$t('settings.groupMeaningReading')}
     </label>
     <label class="setting">
       <input type="checkbox" checked={settings.meaningFirst} on:change={(e) => toggle('meaningFirst', e)} />
-      Luôn hỏi nghĩa trước reading
+      {$t('settings.meaningFirst')}
     </label>
     <label class="setting">
       <input
@@ -109,10 +133,10 @@
         checked={settings.reviewItemsLimitEnabled}
         on:change={(e) => toggle('reviewItemsLimitEnabled', e)}
       />
-      Giới hạn số item mỗi phiên
+      {$t('settings.limitEnabled')}
     </label>
     <label class="setting">
-      Giới hạn
+      {$t('settings.limit')}
       <input
         class="number"
         type="number"
@@ -123,7 +147,7 @@
       />
     </label>
     <label class="setting">
-      Số item mỗi lượt (batch)
+      {$t('settings.reviewBatch')}
       <input
         class="number"
         type="number"
@@ -134,15 +158,15 @@
       />
     </label>
     <label class="setting">
-      Thứ tự lấy item
+      {$t('settings.reviewOrder')}
       <select value={settings.reviewOrder} on:change={setReviewOrder}>
-        <option value="level">theo level (dễ trước)</option>
-        <option value="random">ngẫu nhiên</option>
+        <option value="level">{$t('settings.orderLevel')}</option>
+        <option value="random">{$t('settings.orderRandom')}</option>
       </select>
     </label>
     <label class="setting">
       <input type="checkbox" checked={settings.exactMatch} on:change={(e) => toggle('exactMatch', e)} />
-      Chấm chính xác tuyệt đối (không nhận "gần đúng")
+      {$t('settings.exactMatch')}
     </label>
     <label class="setting">
       <input
@@ -150,14 +174,14 @@
         checked={settings.showReviewAccuracy}
         on:change={(e) => toggle('showReviewAccuracy', e)}
       />
-      Hiện độ chính xác ở màn tổng kết
+      {$t('settings.showAccuracy')}
     </label>
   </section>
 
   <section class="card">
-    <h3>Hiển thị & âm thanh</h3>
+    <h3>{$t('settings.display')}</h3>
     <label class="setting">
-      Cỡ chữ tiếng Nhật
+      {$t('settings.fontSize')}
       <input
         class="number"
         type="number"
@@ -174,7 +198,7 @@
         checked={settings.playAudioAutomatically}
         on:change={(e) => toggle('playAudioAutomatically', e)}
       />
-      Tự phát audio ở màn dạy
+      {$t('settings.autoplay')}
     </label>
     <label class="setting">
       <input
@@ -182,11 +206,11 @@
         checked={settings.blurContextSentences}
         on:change={(e) => toggle('blurContextSentences', e)}
       />
-      Làm mờ câu ví dụ (bấm để hiện)
+      {$t('settings.blur')}
     </label>
   </section>
 
-  <p class="muted">Anki mode không được port (không cần cho bản Linux).</p>
+  <p class="muted">{$t('settings.ankiNote')}</p>
 {/if}
 
 <style>

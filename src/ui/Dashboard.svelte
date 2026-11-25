@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
 
   import { api, type DashboardData, type QueueEntry } from './api'
+  import { t } from './i18n'
 
   export let demo = false
   export let offline = false
@@ -15,7 +16,7 @@
 
   let dashboard: DashboardData | null = null
   let queue: QueueEntry[] = []
-  let queueTitle = ''
+  let queueKind: 'reviews' | 'lessons' = 'reviews'
   let error = ''
   let busy = false
 
@@ -37,7 +38,7 @@
     try {
       const result = await api.queue(kind)
       queue = result.items
-      queueTitle = kind === 'reviews' ? 'Reviews' : 'Lessons'
+      queueKind = kind
     } catch (caught) {
       error = caught instanceof Error ? caught.message : String(caught)
     }
@@ -48,16 +49,16 @@
   <div>
     <h1>{dashboard?.username ?? '…'}</h1>
     <p class="muted">
-      Level {dashboard?.level ?? '—'} · {demo ? 'demo data' : 'WaniKani API v2'}
-      {#if offline}<span class="badge offline">offline</span>{/if}
+      {$t('common.level')} {dashboard?.level ?? '—'} · {$t(demo ? 'dashboard.demoData' : 'dashboard.api')}
+      {#if offline}<span class="badge offline">{$t('dashboard.offline')}</span>{/if}
     </p>
   </div>
   <div class="actions">
-    <button class="secondary" on:click={onOpenStats}>Thống kê</button>
-    <button class="secondary" on:click={onOpenBrowse}>Tìm</button>
-    <button class="secondary" on:click={onOpenSettings}>Cài đặt</button>
-    <button class="secondary" on:click={load} disabled={busy}>Refresh</button>
-    <button class="secondary" on:click={onLogout}>Đăng xuất</button>
+    <button class="secondary" on:click={onOpenStats}>{$t('dashboard.stats')}</button>
+    <button class="secondary" on:click={onOpenBrowse}>{$t('dashboard.browse')}</button>
+    <button class="secondary" on:click={onOpenSettings}>{$t('dashboard.settings')}</button>
+    <button class="secondary" on:click={load} disabled={busy}>{$t('common.refresh')}</button>
+    <button class="secondary" on:click={onLogout}>{$t('dashboard.logout')}</button>
   </div>
 </header>
 
@@ -69,26 +70,26 @@
   <section class="stats">
     <article class="card">
       <h2>{dashboard.reviewsAvailable}</h2>
-      <p class="muted">reviews sẵn sàng</p>
-      <button on:click={onOpenReviews}>Mở reviews</button>
+      <p class="muted">{$t('dashboard.reviews')}</p>
+      <button on:click={onOpenReviews}>{$t('dashboard.queueReviews')}</button>
     </article>
     <article class="card">
       <h2>{dashboard.lessonsAvailable}</h2>
-      <p class="muted">lessons chưa học</p>
-      <button on:click={onOpenLessons}>Mở lessons</button>
+      <p class="muted">{$t('dashboard.lessons')}</p>
+      <button on:click={onOpenLessons}>{$t('dashboard.queueLessons')}</button>
     </article>
     <article class="card">
       <h2>{dashboard.burnedCount}</h2>
-      <p class="muted">đã burned</p>
+      <p class="muted">{$t('dashboard.burned')}</p>
     </article>
   </section>
 
   <section class="card">
-    <h3>SRS stages</h3>
+    <h3>{$t('dashboard.srs')}</h3>
     <ul class="stages">
       {#each dashboard.stageCounts as row}
         <li>
-          <span class="badge stage-{row.stage}">{row.name}</span>
+          <span class="badge stage-{row.stage}">{$t(`stage.${row.stage}`)}</span>
           <span class="muted">{row.count}</span>
         </li>
       {/each}
@@ -96,9 +97,9 @@
   </section>
 
   <section class="card">
-    <h3>Due now</h3>
+    <h3>{$t('common.dueNow')}</h3>
     {#if dashboard.dueSubjects.length === 0}
-      <p class="muted">Không có gì tới hạn.</p>
+      <p class="muted">{$t('dashboard.noDue')}</p>
     {:else}
       <ul class="subjects">
         {#each dashboard.dueSubjects as subject}
@@ -116,7 +117,7 @@
                 <span class="muted jp"> · {subject.primaryReading}</span>
               {/if}
               <br />
-              <span class="muted">{subject.stageName} · {subject.type} · L{subject.level}</span>
+              <span class="muted">{$t(`stage.${subject.srsStage}`)} · {subject.type} · L{subject.level}</span>
             </span>
           </li>
         {/each}
@@ -125,9 +126,11 @@
   </section>
 {/if}
 
-{#if queue.length > 0 || queueTitle !== ''}
+{#if queue.length > 0}
   <section class="card">
-    <h3>{queueTitle} queue ({queue.length})</h3>
+    <h3>
+      {$t(queueKind === 'reviews' ? 'dashboard.queueReviews' : 'dashboard.queueLessons')} ({queue.length})
+    </h3>
     <ol class="subjects">
       {#each queue as subject}
         <li>
@@ -135,7 +138,7 @@
           <span>
             <strong>{subject.primaryMeaning}</strong>
             <br />
-            <span class="muted">{subject.stageName} · {subject.type} · L{subject.level}</span>
+            <span class="muted">{$t(`stage.${subject.srsStage}`)} · {subject.type} · L{subject.level}</span>
           </span>
         </li>
       {/each}

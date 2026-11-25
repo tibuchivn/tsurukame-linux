@@ -120,6 +120,8 @@ export interface BrowseEntry {
   primaryMeaning: string
   primaryReading?: string
   stageName?: string
+  /** Raw SRS stage so the UI can localise the label. */
+  srsStage?: number
   isBurned: boolean
 }
 
@@ -421,6 +423,7 @@ export class Session {
           assignment?.srsStageNumber === undefined
             ? undefined
             : stageName(assignment.srsStageNumber as SrsStage),
+        srsStage: assignment?.srsStageNumber,
         isBurned: assignment?.srsStageNumber === SrsStage.burned,
       })
     }

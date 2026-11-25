@@ -1,6 +1,7 @@
 import './app.css'
 
 import { api } from './api'
+import { setLocale } from './i18n'
 import App from './App.svelte'
 
 const target = document.getElementById('app')
@@ -27,6 +28,7 @@ async function start(): Promise<void> {
   try {
     const settings = await api.settings()
     document.documentElement.style.setProperty('--jp-scale', String(settings.fontSize))
+    setLocale(settings.uiLocale)
   } catch {
     // Settings are optional for boot.
   }

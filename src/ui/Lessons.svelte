@@ -7,6 +7,7 @@
     type LessonDetail,
     type QueueEntry,
   } from './api'
+  import { t, tt } from './i18n'
 
   export let onBack: () => void
   export let onOpenSubject: (subjectId: number) => void
@@ -88,19 +89,19 @@
   function describe(result: AnswerResult): string {
     switch (result.result) {
       case 'precise':
-        return 'Chính xác'
+        return tt('feedback.precise')
       case 'imprecise':
-        return 'Gần đúng — được tính là đúng, nhưng cố gắng gõ chính xác nhé'
+        return tt('feedback.imprecise')
       case 'other_kanji_reading':
-        return 'Đó là reading của kanji, không phải của từ này'
+        return tt('feedback.kanjiReading')
       case 'mismatching_okurigana':
-        return 'Sai okurigana (phần kana đi kèm)'
+        return tt('feedback.okurigana')
       case 'contains_invalid_characters':
-        return 'Có ký tự không hợp lệ cho câu trả lời này'
+        return tt('feedback.invalidChars')
       case 'is_reading_but_want_meaning':
-        return 'Bạn đang gõ reading, nhưng câu hỏi cần nghĩa'
+        return tt('feedback.meaningExpected')
       default:
-        return 'Chưa đúng'
+        return tt('feedback.incorrect')
     }
   }
 
@@ -155,9 +156,9 @@
 <header>
   <div>
     <h1>Lessons</h1>
-    <p class="muted">{learned} đã học · {queue.length} còn lại</p>
+    <p class="muted">{$t('lessons.remaining', { learned, count: queue.length })}</p>
   </div>
-  <button class="secondary" on:click={onBack}>Về dashboard</button>
+  <button class="secondary" on:click={onBack}>{$t('common.back')}</button>
 </header>
 
 {#if error}
@@ -167,7 +168,7 @@
 {#if phase === 'list'}
   <section class="card">
     {#if queue.length === 0}
-      <p class="muted">Không còn lesson nào.</p>
+      <p class="muted">{$t('lessons.none')}</p>
     {:else}
       <ol class="lessons">
         {#each queue as entry, position}
@@ -182,8 +183,12 @@
               <span class="muted">{entry.type} · L{entry.level}</span>
             </span>
             <span class="row-actions">
-              <button class="secondary" on:click={() => onOpenSubject(entry.subjectId)}>Chi tiết</button>
-              <button on:click={() => startLessonAt(position)} disabled={busy}>Học</button>
+              <button class="secondary" on:click={() => onOpenSubject(entry.subjectId)}>
+                {$t('lessons.openDetail')}
+              </button>
+              <button on:click={() => startLessonAt(position)} disabled={busy}>
+                {$t('lessons.start')}
+              </button>
             </span>
           </li>
         {/each}
@@ -194,7 +199,7 @@
 
 {#if phase === 'teach' && detail}
   <section class="card teach">
-    <p class="muted">{detail.type} · Level {detail.level}</p>
+    <p class="muted">{detail.type} · {$t('common.level')} {detail.level}</p>
     <p class="jp hero">
       {#if detail.type === 'radical' && detail.characterImageUrl}
         <img src={detail.characterImageUrl} alt={detail.meanings[0] ?? ''} />
@@ -212,11 +217,11 @@
     {/if}
 
     {#if detail.meaningMnemonic}
-      <h3>Ghi nhớ nghĩa</h3>
+      <h3>{$t('lessons.meaningMnemonic')}</h3>
       <p>{detail.meaningMnemonic}</p>
     {/if}
     {#if detail.readingMnemonic}
-      <h3>Ghi nhớ cách đọc</h3>
+      <h3>{$t('lessons.readingMnemonic')}</h3>
       <p>{detail.readingMnemonic}</p>
     {/if}
 
@@ -224,37 +229,37 @@
       <audio controls src={audioUrl} autoplay={autoplay && audioUrl === detail.audioUrls[0]}></audio>
     {/each}
 
-    <button on:click={beginQuiz}>Bắt đầu kiểm tra</button>
+    <button on:click={beginQuiz}>{$t('lessons.startQuiz')}</button>
   </section>
 {/if}
 
 {#if phase === 'quiz' && detail}
   <section class="card quiz">
     <p class="muted">
-      {taskType === 'meaning' ? 'Nghĩa của từ này là gì?' : 'Cách đọc của từ này?'}
+      {$t(taskType === 'meaning' ? 'reviews.question' : 'reviews.questionReading')}
     </p>
     <p class="jp hero small">{detail.japanese}</p>
 
     <form on:submit|preventDefault={submit}>
       <input
         bind:value={answer}
-        placeholder={taskType === 'meaning' ? 'gõ nghĩa tiếng Anh' : 'gõ reading (kana)'}
+        placeholder={$t(taskType === 'meaning' ? 'lessons.meaningPlaceholder' : 'lessons.readingPlaceholder')}
         autocomplete="off"
         autofocus
       />
       {#if feedback}
         <p class={feedbackKind === 'ok' ? 'ok' : 'error'}>{feedback}</p>
       {/if}
-      <button type="submit" disabled={busy || answer.trim() === ''}>Trả lời</button>
+      <button type="submit" disabled={busy || answer.trim() === ''}>{$t('lessons.answer')}</button>
     </form>
   </section>
 {/if}
 
 {#if phase === 'done'}
   <section class="card">
-    <h2>Xong lessons</h2>
-    <p class="muted">Đã học {learned} mục. Chúng sẽ quay lại ở phần reviews.</p>
-    <button on:click={onBack}>Về dashboard</button>
+    <h2>{$t('lessons.finished')}</h2>
+    <p class="muted">{$t('lessons.done', { count: learned })}</p>
+    <button on:click={onBack}>{$t('common.back')}</button>
   </section>
 {/if}
 

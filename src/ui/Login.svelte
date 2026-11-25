@@ -1,5 +1,6 @@
 <script lang="ts">
   import { api } from './api'
+import { t } from './i18n'
 
   export let demo = false
   export let onLoggedIn: () => void
@@ -23,14 +24,11 @@
 </script>
 
 <section class="card">
-  <h1>Tsurukame <span class="muted">cho Linux</span></h1>
-  <p class="muted">
-    Ứng dụng WaniKani không chính thức. Cần API token của chính bạn
-    (wanikani.com → Settings → API Tokens).
-  </p>
+  <h1>Tsurukame <span class="muted">{$t('login.forLinux')}</span></h1>
+  <p class="muted">{$t('login.tagline')} (wanikani.com → Settings → API Tokens).</p>
 
   {#if demo}
-    <p class="demo">Đang chạy chế độ demo với dữ liệu mẫu — không gọi API thật.</p>
+    <p class="demo">{$t('login.demo')}</p>
   {/if}
 
   <form on:submit|preventDefault={submit}>
@@ -40,7 +38,7 @@
       <p class="error">{error}</p>
     {/if}
     <button type="submit" disabled={busy || (!demo && token.trim() === '')}>
-      {busy ? 'Đang kiểm tra…' : 'Đăng nhập'}
+      {busy ? $t('login.checking') : $t('login.submit')}
     </button>
   </form>
 </section>

@@ -50,6 +50,7 @@ export interface AppSettings {
   blurContextSentences: boolean
   fontSize: number
   reviewOrder: 'random' | 'level'
+  uiLocale: 'vi' | 'en'
 }
 
 export interface BrowseEntry {
@@ -60,6 +61,7 @@ export interface BrowseEntry {
   primaryMeaning: string
   primaryReading?: string
   stageName?: string
+  srsStage?: number
   isBurned: boolean
 }
 
