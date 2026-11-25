@@ -55,6 +55,7 @@ export const DEMO_SUBJECTS: SubjectResource[] = [
       { reading: 'ひ', primary: false, accepted_answer: true, type: 'kunyomi' },
     ],
     component_subject_ids: [],
+    amalgamation_subject_ids: [2467],
     meaning_mnemonic: 'The sun is a day.',
   }),
   subject(2460, 'kanji', {

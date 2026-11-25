@@ -19,7 +19,7 @@ Kế hoạch đầy đủ: `../PORT-PLAN.md`. Nguồn gốc oracle: `ORACLE-READ
 | M2a | SRS stage model (9 stages, intervals, accelerated levels 1-2) + queue rules `readyFor*` + lesson ordering + progress POST/PUT + offline `pending_progress` queue | ✅ 47 test |
 | M2b | review session: engine (meaning→reading grouping, wrong answers re-queue, undo, wrap-up), POST /reviews per finished subject, summary screen | ✅ 11 test, chạy end-to-end trên browser |
 | M3 | lessons: queue → teach (mnemonic/readings/audio) → quiz meaning+reading (server-side grading, romaji→kana) → PUT start | ✅ 11 test, chạy end-to-end trên browser |
-| M4 | subject details | chưa |
+| M4 | subject detail: meaning/reading, SRS chip + next review, mnemonic có markup (port MarkupFormatter), hints, audio, câu ví dụ, thành phần, notes | ✅ 21 test (274 total), xem được trên browser |
 | M5 | offline sync + settings | chưa |
 | M6a | Svelte UI (Login + Dashboard, SRS stage view, due list) + Node sidecar (session API, demo mode, static build) | ✅ chạy được, 5 test |
 | M6b | Tauri desktop shell (cửa sổ webview + tự spawn sidecar, kill khi thoát) | ✅ chạy được (đã kiểm chứng: app tự spawn sidecar, webview nối API) |

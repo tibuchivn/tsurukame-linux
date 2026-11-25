@@ -9,6 +9,7 @@
   } from './api'
 
   export let onBack: () => void
+  export let onOpenSubject: (subjectId: number) => void
 
   type Phase = 'list' | 'teach' | 'quiz' | 'done'
 
@@ -167,7 +168,10 @@
               <br />
               <span class="muted">{entry.type} · L{entry.level}</span>
             </span>
-            <button on:click={() => startLessonAt(position)} disabled={busy}>Học</button>
+            <span class="row-actions">
+              <button class="secondary" on:click={() => onOpenSubject(entry.subjectId)}>Chi tiết</button>
+              <button on:click={() => startLessonAt(position)} disabled={busy}>Học</button>
+            </span>
           </li>
         {/each}
       </ol>
@@ -283,6 +287,11 @@
     background: var(--panel-2);
     border-radius: 10px;
     padding: 0.6rem 0.8rem;
+  }
+
+  .row-actions {
+    display: flex;
+    gap: 0.4rem;
   }
 
   .glyph {

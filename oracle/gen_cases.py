@@ -86,6 +86,28 @@ for text in ["ヒラガナ", "ビール", "ビー", "ール"]:
     cases.append({"id": f"s{len(cases):04d}", "mode": "katakana_to_hiragana", "taskType": "reading",
                   "answer": text, "subject": KANJI_HI})
 
+# --- markup (mnemonic formatting) ---
+MARKUP_CASES = [
+    "a[ja]b[b]c[i]d[/i]e[/b]f[/ja]g",
+    'foo<a href="bar">baz</a>',
+    "The <kanji>日</kanji> radical means <reading>sun</reading>.",
+    "Think of a [radical]sun[/radical] in the [vocabulary]sky[/vocabulary].",
+    "  leading spaces <b>bold</b> trailing  ",
+    "<em>emph</em> and <strong>strong</strong> and <i>it</i>",
+    "unclosed <b>bold stays",
+    "stray </b> close with empty stack",
+    "empty tags <b></b> between",
+    "<a href=\"https://www.wanikani.com/kanji/日\">open link</a> end",
+    "日本語 <jp>です</jp> tail",
+    "no tags at all",
+    "<unknown>tag</unknown> stays text",
+    "nested <b><i>both</i></b> ok",
+]
+
+for text in MARKUP_CASES:
+    cases.append({"id": f"m{len(cases):04d}", "mode": "markup", "taskType": "meaning",
+                  "answer": text, "subject": KANJI_HI})
+
 for case in cases:
     print(json.dumps(case, ensure_ascii=False))
 print(f"generated {len(cases)} cases", file=sys.stderr)

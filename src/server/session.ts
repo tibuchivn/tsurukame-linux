@@ -5,6 +5,7 @@ import type { Assignment, ParsedSubject, StudyMaterial, User } from '../api/pars
 import type { AnswerResult, TaskType } from '../srs/types.js'
 import { checkAnswer, normalizedString } from '../srs/answerChecker.js'
 import { convertKanaText } from '../srs/kanaInput.js'
+import { parseFormattedText, type FormattedSegment } from '../srs/markup.js'
 import { ReviewEngine, type EngineItem, type ReviewSummary } from '../srs/reviewEngine.js'
 import type { QueueAssignment, QueueSettings } from '../srs/reviewItem.js'
 import {
@@ -59,6 +60,44 @@ export interface ReviewState {
   finished: boolean
   wrappingUp: boolean
   question: ReviewQuestion | null
+}
+
+export interface SubjectDetail {
+  subjectId: number
+  type: 'radical' | 'kanji' | 'vocabulary'
+  japanese: string
+  slug: string
+  level: number
+  meanings: string[]
+  blacklistMeanings: string[]
+  primaryReadings: string[]
+  alternateReadings: string[]
+  meaningMnemonic: FormattedSegment[]
+  readingMnemonic: FormattedSegment[]
+  meaningHint?: string
+  readingHint?: string
+  partsOfSpeech: string[]
+  contextSentences: Array<{ en: string; ja: string }>
+  audio: Array<{ url: string; voiceActorId?: number; gender?: string }>
+  characterImageUrl?: string
+  components: Array<{ subjectId: number; japanese: string; meaning: string }>
+  amalgamations: Array<{ subjectId: number; japanese: string; meaning: string }>
+  assignment?: {
+    srsStage: number
+    stageName: string
+    availableAt?: number
+    startedAt?: number
+    passedAt?: number
+    burnedAt?: number
+    isLessonStage: boolean
+    isBurned: boolean
+  }
+  studyMaterials?: {
+    meaningNote?: string
+    readingNote?: string
+    meaningSynonyms: string[]
+    hidden: boolean
+  }
 }
 
 export class Session {
@@ -282,6 +321,82 @@ export class Session {
       partsOfSpeech: subject.partsOfSpeech,
       audioUrls: subject.audioUrls.map((audio) => audio.url),
       characterImageUrl: subject.characterImageUrl,
+    }
+  }
+
+  /** Full subject page payload: mnemonics as formatted segments, SRS state, notes. */
+  subjectDetail(subjectId: number): SubjectDetail {
+    const subject = this.subjects.get(subjectId)
+    if (subject === undefined) {
+      throw new Error(`unknown subject ${subjectId}`)
+    }
+
+    const brief = (id: number): { subjectId: number; japanese: string; meaning: string } => {
+      const related = this.subjects.get(id)
+      const relatedMeanings = related?.meanings ?? []
+      return {
+        subjectId: id,
+        japanese: related?.japanese ?? '',
+        meaning:
+          relatedMeanings.find((meaning) => meaning.type === 'primary')?.meaning ??
+          relatedMeanings[0]?.meaning ??
+          '',
+      }
+    }
+
+    const meanings = subject.meanings ?? []
+    const assignment = [...this.assignments.values()].find((entry) => entry.subjectId === subjectId)
+    const materials = this.studyMaterials.get(subjectId)
+    const stage = (assignment?.srsStageNumber ?? SrsStage.unlocking) as SrsStage
+
+    return {
+      subjectId,
+      type: subject.objectType === 'kana_vocabulary' ? 'vocabulary' : subject.objectType,
+      japanese: subject.japanese,
+      slug: subject.slug,
+      level: subject.level,
+      meanings: meanings
+        .filter((meaning) => meaning.type !== 'blacklist')
+        .map((meaning) => meaning.meaning),
+      blacklistMeanings: meanings
+        .filter((meaning) => meaning.type === 'blacklist')
+        .map((meaning) => meaning.meaning),
+      primaryReadings: subject.primaryReadings ?? [],
+      alternateReadings: subject.alternateReadings ?? [],
+      meaningMnemonic: parseFormattedText(subject.meaningMnemonic),
+      readingMnemonic: parseFormattedText(subject.readingMnemonic),
+      meaningHint: subject.meaningHint,
+      readingHint: subject.readingHint,
+      partsOfSpeech: subject.partsOfSpeech,
+      contextSentences: subject.contextSentences,
+      audio: subject.audioUrls,
+      characterImageUrl: subject.characterImageUrl,
+      components: (subject.componentSubjectIds ?? []).map(brief),
+      amalgamations: (subject.amalgamationSubjectIds ?? []).map(brief),
+      assignment:
+        assignment === undefined
+          ? undefined
+          : {
+              srsStage: assignment.srsStageNumber ?? SrsStage.unlocking,
+              stageName: stageName(stage),
+              availableAt: assignment.availableAt,
+              startedAt: assignment.startedAt,
+              passedAt: assignment.passedAt,
+              burnedAt: assignment.burnedAt,
+              isLessonStage:
+                assignment.startedAt === undefined &&
+                assignment.srsStageNumber === SrsStage.unlocking,
+              isBurned: assignment.srsStageNumber === SrsStage.burned,
+            },
+      studyMaterials:
+        materials === undefined
+          ? undefined
+          : {
+              meaningNote: materials.meaningNote,
+              readingNote: materials.readingNote,
+              meaningSynonyms: materials.meaningSynonyms,
+              hidden: materials.hidden,
+            },
     }
   }
 

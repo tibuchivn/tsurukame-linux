@@ -64,6 +64,20 @@ func toSubject(_ j: SubjectJSON) -> TKMSubject {
   )
 }
 
+func formatName(_ format: TKMFormattedText.Format) -> String {
+  switch format {
+  case .unknown: return "unknown"
+  case .radical: return "radical"
+  case .kanji: return "kanji"
+  case .japanese: return "japanese"
+  case .reading: return "reading"
+  case .vocabulary: return "vocabulary"
+  case .italic: return "italic"
+  case .bold: return "bold"
+  case .link: return "link"
+  }
+}
+
 func describe(_ r: AnswerChecker.AnswerCheckerResult) -> (String, [RangesJSON]) {
   switch r {
   case .Precise:
@@ -111,6 +125,23 @@ while let line = readLine(strippingNewline: true) {
         let value = AnswerChecker.convertKatakanaToHiragana(parsed.answer)
         print(String(decoding: try encoder.encode(ResultJSON(id: id, result: "ok", ranges: [],
                                                              value: value, error: nil)), as: UTF8.self))
+        continue
+      case "markup":
+        // Runs the verbatim MarkupFormatter over the input and serialises the segments.
+        let segments = parseFormattedText(parsed.answer).map { segment -> [String: Any] in
+          var entry: [String: Any] = [
+            "text": segment.text,
+            "formats": segment.format.map { formatName($0) },
+          ]
+          if let url = segment.linkURL {
+            entry["linkUrl"] = url
+          }
+          return entry
+        }
+        let data = try JSONSerialization.data(withJSONObject: segments, options: [.sortedKeys])
+        print(String(decoding: try encoder.encode(ResultJSON(id: id, result: "ok", ranges: [],
+                                                             value: String(decoding: data, as: UTF8.self),
+                                                             error: nil)), as: UTF8.self))
         continue
       default:
         break

@@ -7,6 +7,7 @@
   export let onLogout: () => Promise<void>
   export let onOpenLessons: () => void
   export let onOpenReviews: () => void
+  export let onOpenSubject: (subjectId: number) => void
 
   let dashboard: DashboardData | null = null
   let queue: QueueEntry[] = []
@@ -91,7 +92,13 @@
     {:else}
       <ul class="subjects">
         {#each dashboard.dueSubjects as subject}
-          <li>
+          <li
+            class="clickable"
+            role="button"
+            tabindex="0"
+            on:click={() => onOpenSubject(subject.subjectId)}
+            on:keydown={(event) => event.key === 'Enter' && onOpenSubject(subject.subjectId)}
+          >
             <span class="jp glyph">{subject.japanese}</span>
             <span>
               <strong>{subject.primaryMeaning}</strong>
@@ -221,6 +228,14 @@
     background: var(--panel-2);
     border-radius: 10px;
     padding: 0.6rem 0.8rem;
+  }
+
+  .subjects li.clickable {
+    cursor: pointer;
+  }
+
+  .subjects li.clickable:hover {
+    background: #2d323d;
   }
 
   .glyph {

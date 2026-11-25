@@ -154,6 +154,16 @@ const server = createServer(async (req, res) => {
       return
     }
 
+    if (req.method === 'GET' && url.pathname === '/api/subject') {
+      const subjectId = Number(url.searchParams.get('subjectId'))
+      if (!Number.isInteger(subjectId)) {
+        send(400, { error: 'subjectId is required' })
+        return
+      }
+      send(200, session.subjectDetail(subjectId))
+      return
+    }
+
     if (req.method === 'POST' && url.pathname === '/api/review/start') {
       send(200, session.startReview())
       return

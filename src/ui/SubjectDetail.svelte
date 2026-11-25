@@ -1,0 +1,330 @@
+<script lang="ts">
+  import { onMount } from 'svelte'
+
+  import { api, type FormattedSegment, type SubjectDetail } from './api'
+
+  export let subjectId: number
+  export let onBack: () => void
+
+  let detail: SubjectDetail | null = null
+  let error = ''
+
+  onMount(load)
+
+  async function load(): Promise<void> {
+    try {
+      detail = await api.subject(subjectId)
+    } catch (caught) {
+      error = caught instanceof Error ? caught.message : String(caught)
+    }
+  }
+
+  function relative(epochSeconds?: number): string {
+    if (epochSeconds === undefined) {
+      return '—'
+    }
+    const delta = epochSeconds - Math.trunc(Date.now() / 1000)
+    const abs = Math.abs(delta)
+    const units: Array<[number, string]> = [
+      [86_400, 'ngày'],
+      [3_600, 'giờ'],
+      [60, 'phút'],
+    ]
+    for (const [size, label] of units) {
+      if (abs >= size) {
+        const value = Math.round(abs / size)
+        return delta < 0 ? `${value} ${label} trước` : `sau ${value} ${label}`
+      }
+    }
+    return delta < 0 ? 'vừa xong' : 'trong vài giây'
+  }
+
+  function renderSegments(segments: FormattedSegment[]): Array<{ text: string; classes: string }> {
+    return segments.map((segment) => ({
+      text: segment.text,
+      classes: segment.formats.join(' '),
+    }))
+  }
+</script>
+
+<header>
+  <div>
+    <h1>{detail ? `${detail.japanese || detail.slug} · ${detail.meanings[0] ?? ''}` : '…'}</h1>
+    <p class="muted">
+      {#if detail}
+        {detail.type} · Level {detail.level}
+        {#if detail.assignment}· {detail.assignment.stageName}{/if}
+      {:else}
+        đang tải…
+      {/if}
+    </p>
+  </div>
+  <button class="secondary" on:click={onBack}>Quay lại</button>
+</header>
+
+{#if error}
+  <p class="error">{error}</p>
+{/if}
+
+{#if detail}
+  <section class="card hero-card">
+    <p class="jp hero">
+      {#if detail.type === 'radical' && detail.characterImageUrl && !detail.japanese}
+        <img src={detail.characterImageUrl} alt={detail.meanings[0] ?? ''} />
+      {:else}
+        {detail.japanese}
+      {/if}
+    </p>
+    <div>
+      <h2>{detail.meanings.join(', ')}</h2>
+      {#if detail.primaryReadings.length > 0 || detail.alternateReadings.length > 0}
+        <p class="jp readings">
+          {detail.primaryReadings.join('、')}
+          {#if detail.alternateReadings.length > 0}
+            <span class="muted">（{detail.alternateReadings.join('、')}）</span>
+          {/if}
+        </p>
+      {/if}
+      {#if detail.partsOfSpeech.length > 0}
+        <p class="muted">{detail.partsOfSpeech.join(' · ')}</p>
+      {/if}
+    </div>
+  </section>
+
+  {#if detail.assignment}
+    <section class="card">
+      <h3>SRS</h3>
+      <p>
+        <span class="badge">{detail.assignment.stageName}</span>
+        {#if detail.assignment.isLessonStage}
+          <span class="muted">· chưa học</span>
+        {:else if detail.assignment.isBurned}
+          <span class="muted">· đã burned</span>
+        {:else}
+          <span class="muted">· review {relative(detail.assignment.availableAt)}</span>
+        {/if}
+      </p>
+    </section>
+  {/if}
+
+  {#if detail.meaningMnemonic.length > 0}
+    <section class="card">
+      <h3>Ghi nhớ nghĩa</h3>
+      <p class="mnemonic">
+        {#each renderSegments(detail.meaningMnemonic) as segment}
+          <span class={segment.classes}>{segment.text}</span>
+        {/each}
+      </p>
+      {#if detail.meaningHint}
+        <p class="muted">{detail.meaningHint}</p>
+      {/if}
+    </section>
+  {/if}
+
+  {#if detail.readingMnemonic.length > 0}
+    <section class="card">
+      <h3>Ghi nhớ cách đọc</h3>
+      <p class="mnemonic">
+        {#each renderSegments(detail.readingMnemonic) as segment}
+          <span class={segment.classes}>{segment.text}</span>
+        {/each}
+      </p>
+      {#if detail.readingHint}
+        <p class="muted">{detail.readingHint}</p>
+      {/if}
+    </section>
+  {/if}
+
+  {#if detail.audio.length > 0}
+    <section class="card">
+      <h3>Audio</h3>
+      {#each detail.audio.slice(0, 4) as audio}
+        <audio controls src={audio.url}></audio>
+      {/each}
+    </section>
+  {/if}
+
+  {#if detail.contextSentences.length > 0}
+    <section class="card">
+      <h3>Câu ví dụ</h3>
+      <ul class="sentences">
+        {#each detail.contextSentences as sentence}
+          <li>
+            <p class="jp">{sentence.ja}</p>
+            <p class="muted">{sentence.en}</p>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
+
+  {#if detail.components.length > 0 || detail.amalgamations.length > 0}
+    <section class="card">
+      <h3>Thành phần</h3>
+      {#if detail.components.length > 0}
+        <p class="muted">Tạo thành từ</p>
+        <ul class="chips">
+          {#each detail.components as part}
+            <li><span class="jp">{part.japanese}</span> {part.meaning}</li>
+          {/each}
+        </ul>
+      {/if}
+      {#if detail.amalgamations.length > 0}
+        <p class="muted">Dùng trong</p>
+        <ul class="chips">
+          {#each detail.amalgamations.slice(0, 12) as part}
+            <li><span class="jp">{part.japanese}</span> {part.meaning}</li>
+          {/each}
+        </ul>
+      {/if}
+    </section>
+  {/if}
+
+  {#if detail.studyMaterials}
+    <section class="card">
+      <h3>Ghi chú của bạn</h3>
+      {#if detail.studyMaterials.meaningSynonyms.length > 0}
+        <p><span class="muted">Synonym:</span> {detail.studyMaterials.meaningSynonyms.join(', ')}</p>
+      {/if}
+      {#if detail.studyMaterials.meaningNote}
+        <p><span class="muted">Nghĩa:</span> {detail.studyMaterials.meaningNote}</p>
+      {/if}
+      {#if detail.studyMaterials.readingNote}
+        <p><span class="muted">Cách đọc:</span> {detail.studyMaterials.readingNote}</p>
+      {/if}
+    </section>
+  {/if}
+{/if}
+
+<style>
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 1.5rem;
+  }
+
+  h2 {
+    margin: 0 0 0.25rem;
+  }
+
+  h3 {
+    margin: 0 0 0.75rem;
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+
+  section.card + section.card {
+    margin-top: 0.85rem;
+  }
+
+  .hero-card {
+    display: flex;
+    gap: 1.25rem;
+    align-items: center;
+  }
+
+  .hero {
+    font-size: 4rem;
+    margin: 0;
+    line-height: 1;
+  }
+
+  .hero img {
+    width: 92px;
+    height: 92px;
+  }
+
+  .readings {
+    font-size: 1.15rem;
+    margin: 0.2rem 0;
+  }
+
+  .badge {
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    background: var(--panel-2);
+    font-size: 0.8rem;
+  }
+
+  .mnemonic {
+    line-height: 1.6;
+    margin: 0;
+  }
+
+  .mnemonic :global(.kanji) {
+    color: #ff4b8b;
+  }
+
+  .mnemonic :global(.radical) {
+    color: #6fc3ff;
+  }
+
+  .mnemonic :global(.vocabulary) {
+    color: #35c07a;
+  }
+
+  .mnemonic :global(.reading) {
+    color: #f0b429;
+  }
+
+  .mnemonic :global(.japanese) {
+    font-family: 'Noto Serif JP', serif;
+  }
+
+  .mnemonic :global(.bold) {
+    font-weight: 700;
+  }
+
+  .mnemonic :global(.italic) {
+    font-style: italic;
+  }
+
+  .mnemonic :global(.link) {
+    color: var(--accent);
+    text-decoration: underline;
+  }
+
+  .sentences {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  .sentences p {
+    margin: 0.1rem 0;
+  }
+
+  .chips {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding: 0;
+    margin: 0.25rem 0 0.75rem;
+  }
+
+  .chips li {
+    background: var(--panel-2);
+    border-radius: 8px;
+    padding: 0.35rem 0.6rem;
+    font-size: 0.9rem;
+  }
+
+  audio {
+    width: 100%;
+    max-width: 320px;
+    margin-bottom: 0.5rem;
+    display: block;
+  }
+</style>

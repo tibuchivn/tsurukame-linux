@@ -65,3 +65,25 @@ public struct TKMStudyMaterials {
     self.meaningSynonyms = meaningSynonyms
   }
 }
+
+/// Shim of the protobuf message MarkupFormatter returns, so the verbatim
+/// MarkupFormatter.swift compiles and runs unchanged.
+public struct TKMFormattedText {
+  public enum Format: Int {
+    case unknown = 0
+    case radical = 1
+    case kanji = 2
+    case japanese = 3
+    case reading = 4
+    case vocabulary = 5
+    case italic = 6
+    case bold = 7
+    case link = 8
+  }
+
+  public var text: String = ""
+  public var format: [Format] = []
+  public var linkURL: String?
+
+  public init() {}
+}

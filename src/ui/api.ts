@@ -108,6 +108,50 @@ export interface ReviewSummary {
   wrongCounts: Array<{ assignmentId: number; task: 'meaning' | 'reading'; count: number }>
 }
 
+export interface SubjectDetail {
+  subjectId: number
+  type: 'radical' | 'kanji' | 'vocabulary'
+  japanese: string
+  slug: string
+  level: number
+  meanings: string[]
+  blacklistMeanings: string[]
+  primaryReadings: string[]
+  alternateReadings: string[]
+  meaningMnemonic: FormattedSegment[]
+  readingMnemonic: FormattedSegment[]
+  meaningHint?: string
+  readingHint?: string
+  partsOfSpeech: string[]
+  contextSentences: Array<{ en: string; ja: string }>
+  audio: Array<{ url: string; voiceActorId?: number; gender?: string }>
+  characterImageUrl?: string
+  components: Array<{ subjectId: number; japanese: string; meaning: string }>
+  amalgamations: Array<{ subjectId: number; japanese: string; meaning: string }>
+  assignment?: {
+    srsStage: number
+    stageName: string
+    availableAt?: number
+    startedAt?: number
+    passedAt?: number
+    burnedAt?: number
+    isLessonStage: boolean
+    isBurned: boolean
+  }
+  studyMaterials?: {
+    meaningNote?: string
+    readingNote?: string
+    meaningSynonyms: string[]
+    hidden: boolean
+  }
+}
+
+export interface FormattedSegment {
+  text: string
+  formats: string[]
+  linkUrl?: string
+}
+
 export const api = {
   state: () => request<AppState>('/api/state'),
   login: (token: string) =>
@@ -141,4 +185,5 @@ export const api = {
   reviewWrapUp: () => request<ReviewState>('/api/review/wrapup', { method: 'POST' }),
   reviewSummary: () => request<ReviewSummary>('/api/review/summary'),
   reviewEnd: () => request<{ ok: boolean }>('/api/review/end', { method: 'POST' }),
+  subject: (subjectId: number) => request<SubjectDetail>(`/api/subject?subjectId=${subjectId}`),
 }

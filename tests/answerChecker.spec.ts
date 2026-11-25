@@ -76,7 +76,10 @@ describe('answer checker matches the original Swift implementation', () => {
 })
 
 describe('string helpers match the original Swift implementation', () => {
-  for (const golden of goldens.filter((entry) => entry.case.mode !== undefined)) {
+  const stringModes = ['normalize', 'katakana_to_hiragana']
+  for (const golden of goldens.filter(
+    (entry) => entry.case.mode !== undefined && stringModes.includes(entry.case.mode),
+  )) {
     const testCase = golden.case
     it(`${testCase.id} ${testCase.mode} ${JSON.stringify(testCase.answer)}`, () => {
       const actual =
