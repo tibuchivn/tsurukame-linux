@@ -49,6 +49,36 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T
 }
 
+export interface LessonDetail {
+  subjectId: number
+  type: 'radical' | 'kanji' | 'vocabulary'
+  japanese: string
+  level: number
+  meanings: string[]
+  blacklistMeanings: string[]
+  primaryReadings: string[]
+  alternateReadings: string[]
+  meaningMnemonic?: string
+  readingMnemonic?: string
+  meaningHint?: string
+  readingHint?: string
+  partsOfSpeech: string[]
+  audioUrls: string[]
+  characterImageUrl?: string
+}
+
+export interface AnswerResult {
+  result:
+    | 'precise'
+    | 'imprecise'
+    | 'other_kanji_reading'
+    | 'mismatching_okurigana'
+    | 'contains_invalid_characters'
+    | 'is_reading_but_want_meaning'
+    | 'incorrect'
+  ranges: Array<{ location: number; length: number }>
+}
+
 export const api = {
   state: () => request<AppState>('/api/state'),
   login: (token: string) =>
@@ -60,4 +90,15 @@ export const api = {
   dashboard: () => request<DashboardData>('/api/dashboard'),
   queue: (kind: 'reviews' | 'lessons') =>
     request<{ kind: string; items: QueueEntry[] }>(`/api/queue?kind=${kind}`),
+  lesson: (subjectId: number) => request<LessonDetail>(`/api/lesson?subjectId=${subjectId}`),
+  answer: (subjectId: number, taskType: 'meaning' | 'reading', answer: string) =>
+    request<AnswerResult>('/api/answer', {
+      method: 'POST',
+      body: JSON.stringify({ subjectId, taskType, answer }),
+    }),
+  startLesson: (assignmentId: number) =>
+    request<{ startedAt: number }>('/api/lesson/start', {
+      method: 'POST',
+      body: JSON.stringify({ assignmentId }),
+    }),
 }

@@ -120,6 +120,40 @@ const server = createServer(async (req, res) => {
       return
     }
 
+    if (req.method === 'GET' && url.pathname === '/api/lesson') {
+      const subjectId = Number(url.searchParams.get('subjectId'))
+      if (!Number.isInteger(subjectId)) {
+        send(400, { error: 'subjectId is required' })
+        return
+      }
+      send(200, session.lessonDetail(subjectId))
+      return
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/answer') {
+      const body = await readJson(req)
+      const subjectId = Number(body.subjectId)
+      const taskType = body.taskType === 'reading' ? 'reading' : 'meaning'
+      const answer = typeof body.answer === 'string' ? body.answer : ''
+      if (!Number.isInteger(subjectId)) {
+        send(400, { error: 'subjectId is required' })
+        return
+      }
+      send(200, session.answer(subjectId, taskType, answer))
+      return
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/lesson/start') {
+      const body = await readJson(req)
+      const assignmentId = Number(body.assignmentId)
+      if (!Number.isInteger(assignmentId)) {
+        send(400, { error: 'assignmentId is required' })
+        return
+      }
+      send(200, await session.startLesson(assignmentId))
+      return
+    }
+
     if (!url.pathname.startsWith('/api')) {
       await serveStatic(url.pathname, res)
       return

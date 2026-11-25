@@ -1,7 +1,10 @@
 // App session: holds the token, the cached catalogue and the derived queues.
 // This is the seam the UI talks to; a Tauri/Electron shell only has to host it.
 import { WaniKaniClient } from '../api/client.js'
-import type { Assignment, ParsedSubject, User } from '../api/parse.js'
+import type { Assignment, ParsedSubject, StudyMaterial, User } from '../api/parse.js'
+import type { AnswerResult, TaskType } from '../srs/types.js'
+import { checkAnswer, normalizedString } from '../srs/answerChecker.js'
+import { convertKanaText } from '../srs/kanaInput.js'
 import type { QueueAssignment, QueueSettings } from '../srs/reviewItem.js'
 import {
   DEFAULT_QUEUE_SETTINGS,
@@ -42,6 +45,7 @@ export class Session {
   private user?: User
   private subjects = new Map<number, ParsedSubject>()
   private assignments = new Map<number, Assignment>()
+  private studyMaterials = new Map<number, StudyMaterial>()
   private readonly demo: boolean
   private readonly settings: QueueSettings
   private lastSync?: string
@@ -80,6 +84,7 @@ export class Session {
     this.user = undefined
     this.subjects.clear()
     this.assignments.clear()
+    this.studyMaterials.clear()
   }
 
   private loadSubjects(subjects: ParsedSubject[]): void {
@@ -102,6 +107,13 @@ export class Session {
     for (const assignment of assignmentResult.assignments) {
       this.assignments.set(assignment.id, assignment)
     }
+
+    const studyResult = await this.client.studyMaterials()
+    this.studyMaterials.clear()
+    for (const material of studyResult.studyMaterials) {
+      this.studyMaterials.set(material.subjectId, material)
+    }
+
     this.lastSync = new Date().toISOString()
 
     return {
@@ -205,5 +217,99 @@ export class Session {
       )
     }
     return readyForReview(assignments, context).map((item) => this.toEntry(item.assignment))
+  }
+
+  /** Everything the lesson screen shows for one subject. */
+  lessonDetail(subjectId: number): {
+    subjectId: number
+    type: 'radical' | 'kanji' | 'vocabulary'
+    japanese: string
+    level: number
+    meanings: string[]
+    blacklistMeanings: string[]
+    primaryReadings: string[]
+    alternateReadings: string[]
+    meaningMnemonic?: string
+    readingMnemonic?: string
+    meaningHint?: string
+    readingHint?: string
+    partsOfSpeech: string[]
+    audioUrls: string[]
+    characterImageUrl?: string
+  } {
+    const subject = this.subjects.get(subjectId)
+    if (subject === undefined) {
+      throw new Error(`unknown subject ${subjectId}`)
+    }
+
+    const meanings = subject.meanings ?? []
+    return {
+      subjectId,
+      type: subject.objectType === 'kana_vocabulary' ? 'vocabulary' : subject.objectType,
+      japanese: subject.japanese,
+      level: subject.level,
+      meanings: meanings.filter((meaning) => meaning.type !== 'blacklist').map((meaning) => meaning.meaning),
+      blacklistMeanings: meanings
+        .filter((meaning) => meaning.type === 'blacklist')
+        .map((meaning) => meaning.meaning),
+      primaryReadings: subject.primaryReadings ?? [],
+      alternateReadings: subject.alternateReadings ?? [],
+      meaningMnemonic: subject.meaningMnemonic,
+      readingMnemonic: subject.readingMnemonic,
+      meaningHint: subject.meaningHint,
+      readingHint: subject.readingHint,
+      partsOfSpeech: subject.partsOfSpeech,
+      audioUrls: subject.audioUrls.map((audio) => audio.url),
+      characterImageUrl: subject.characterImageUrl,
+    }
+  }
+
+  /**
+   * Grades one answer with the ported AnswerChecker (the UI normalizes nothing;
+   * this mirrors ReviewViewController calling normalizedString first).
+   */
+  answer(subjectId: number, taskType: TaskType, rawAnswer: string): AnswerResult {
+    const subject = this.subjects.get(subjectId)
+    if (subject === undefined) {
+      throw new Error(`unknown subject ${subjectId}`)
+    }
+
+    // The iOS answer field converts romaji to kana while typing (TKMKanaInput),
+    // so a reading answer reaching the checker is already kana. Do the same here
+    // before normalizing, otherwise "san" would never become "さん".
+    const typed = taskType === 'reading' ? convertKanaText(rawAnswer).text : rawAnswer
+
+    const source = { getSubject: (id: number) => this.subjects.get(id) }
+    return checkAnswer(
+      normalizedString(typed, taskType),
+      subject,
+      this.studyMaterials.get(subjectId),
+      taskType,
+      source,
+    )
+  }
+
+  /**
+   * Marks a lesson as started: PUT /assignments/{id}/start on the server and, so the
+   * lesson queue updates immediately, set started_at locally.
+   */
+  async startLesson(assignmentId: number): Promise<{ startedAt: number }> {
+    const assignment = this.assignments.get(assignmentId)
+    if (assignment === undefined) {
+      throw new Error(`unknown assignment ${assignmentId}`)
+    }
+
+    const createdAt = Math.trunc(Date.now() / 1000)
+    if (this.client !== undefined) {
+      await this.client.sendProgress({
+        assignmentId,
+        isLesson: true,
+        meaningWrongCount: 0,
+        readingWrongCount: 0,
+        createdAt,
+      })
+    }
+    this.assignments.set(assignmentId, { ...assignment, startedAt: createdAt })
+    return { startedAt: createdAt }
   }
 }
