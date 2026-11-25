@@ -1,29 +1,22 @@
 import './app.css'
 
+import { api } from './api'
 import App from './App.svelte'
 
 const target = document.getElementById('app')
 if (target === null) {
   throw new Error('#app not found')
 }
+const root: HTMLElement = target
 
-interface State {
-  demo: boolean
-  loggedIn: boolean
-}
-
-async function initialState(): Promise<State> {
+async function start(): Promise<void> {
+  let state = { demo: false, loggedIn: false }
   try {
-    const response = await fetch('/api/state')
-    if (!response.ok) {
-      return { demo: false, loggedIn: false }
-    }
-    return (await response.json()) as State
+    state = await api.state()
   } catch {
-    return { demo: false, loggedIn: false }
+    // Sidecar not up yet: render the login screen and let the user retry.
   }
+  new App({ target: root, props: state })
 }
 
-void initialState().then((state) => {
-  new App({ target, props: state })
-})
+void start()

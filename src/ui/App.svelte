@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { api } from './api'
   import Dashboard from './Dashboard.svelte'
   import Login from './Login.svelte'
 
@@ -6,8 +7,11 @@
   export let loggedIn = false
 
   async function logout(): Promise<void> {
-    await fetch('/api/logout', { method: 'POST' })
-    loggedIn = false
+    try {
+      await api.logout()
+    } finally {
+      loggedIn = false
+    }
   }
 </script>
 

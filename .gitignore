@@ -1,5 +1,7 @@
 node_modules/
 dist/
+src-tauri/target/
+src-tauri/gen/
 oracle/.build/
 oracle/fixtures/results.jsonl
 oracle/fixtures/cases.jsonl

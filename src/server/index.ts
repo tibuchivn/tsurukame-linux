@@ -66,8 +66,17 @@ const server = createServer(async (req, res) => {
     res.writeHead(status, {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
+      // The Tauri webview runs on tauri://localhost and calls this loopback API.
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': 'Content-Type',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     })
     res.end(payload)
+  }
+
+  if (req.method === 'OPTIONS') {
+    send(200, {})
+    return
   }
 
   try {

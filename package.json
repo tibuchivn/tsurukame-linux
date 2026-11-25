@@ -12,10 +12,13 @@
     "server": "node dist/server.mjs",
     "server:demo": "node dist/server.mjs --demo",
     "dev:ui": "vite",
-    "build:ui": "vite build"
+    "build:ui": "vite build",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^3.1.2",
+    "@tauri-apps/cli": "^2.12.6",
     "@types/node": "^26.6.10",
     "svelte": "^4.2.20",
     "svelte-preprocess": "^6.0.5",

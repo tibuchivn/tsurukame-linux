@@ -1,0 +1,39 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Tsurukame",
+  "version": "0.1.0",
+  "identifier": "tools.tsurukame.linux",
+  "build": {
+    "beforeDevCommand": "npm run build:ui && npm run build:server",
+    "beforeBuildCommand": "npm run build:ui && npm run build:server",
+    "frontendDist": "../dist/ui"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Tsurukame",
+        "width": 1040,
+        "height": 780,
+        "minWidth": 720,
+        "minHeight": 560,
+        "resizable": true,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://cdn.wanikani.com data:; connect-src 'self' http://127.0.0.1:8787"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["deb"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": ["../dist/server.mjs"]
+  }
+}

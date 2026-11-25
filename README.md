@@ -22,7 +22,7 @@ Kế hoạch đầy đủ: `../PORT-PLAN.md`. Nguồn gốc oracle: `ORACLE-READ
 | M4 | subject details | chưa |
 | M5 | offline sync + settings | chưa |
 | M6a | Svelte UI (Login + Dashboard, SRS stage view, due list) + Node sidecar (session API, demo mode, static build) | ✅ chạy được, 5 test |
-| M6b | desktop shell (Tauri/Electron) + tray/notification + đóng gói .deb/AppImage | chưa |
+| M6b | Tauri desktop shell (cửa sổ webview + tự spawn sidecar, kill khi thoát) | ✅ chạy được (đã kiểm chứng: app tự spawn sidecar, webview nối API) |
 
 ## Layout
 
@@ -57,6 +57,27 @@ bash oracle/scripts/regen.sh   # sinh lại corpus (cần Swift toolchain Linux)
 
 Sidecar giữ session (token, catalogue, queue) và phục vụ luôn bản build UI, nên cùng một
 code chạy được dưới Vite dev, Tauri hay Electron — shell chỉ cần mở webview + gọi sidecar.
+
+## Desktop shell (Tauri 2)
+
+Yêu cầu: Rust (đã cài 1.100.0 qua rustup ở `~/.cargo`) + `libwebkit2gtk-4.1-dev`,
+`libgtk-3-dev`, `librsvg2-dev`, `patchelf`, `build-essential`.
+
+```bash
+npm run build:ui && npm run build:server   # dist/ui + dist/server.mjs
+npx tauri build --debug --no-bundle        # ra src-tauri/target/debug/tsurukame-linux
+TSURUKAME_DEMO=1 ./src-tauri/target/debug/tsurukame-linux
+```
+
+Hoặc `npx tauri dev` (tự chạy beforeDevCommand) và `npx tauri build --bundles deb`.
+
+`src-tauri/src/main.rs` làm ba việc: nếu cổng 8787 chưa mở thì spawn
+`node dist/server.mjs` (thêm `--demo` khi có `TSURUKAME_DEMO`), hiển thị SPA trong webview,
+và kill sidecar khi thoát. Webview chạy trên `tauri://localhost` nên UI gọi API qua
+`http://127.0.0.1:8787` (sidecar trả `Access-Control-Allow-Origin: *`).
+
+**Nợ kỹ thuật:** bản release hiện cần `node` trên PATH. Muốn .deb tự chứa thì phải bundle
+node (thêm ~90MB) hoặc chuyển session/sidecar sang Rust — chưa làm.
 
 Golden corpus (`oracle/fixtures/answer_checker.golden.jsonl`) được commit, nên CI chỉ
 cần Node — không cần Swift.

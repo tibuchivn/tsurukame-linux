@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { api } from './api'
+
   export let demo = false
   export let onLoggedIn: () => void
 
@@ -10,16 +12,7 @@
     busy = true
     error = ''
     try {
-      const response = await fetch('/api/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token }),
-      })
-      const body = await response.json()
-      if (!response.ok) {
-        error = body.error ?? 'Đăng nhập thất bại'
-        return
-      }
+      await api.login(token)
       onLoggedIn()
     } catch (caught) {
       error = caught instanceof Error ? caught.message : String(caught)

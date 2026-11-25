@@ -1,33 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte'
 
+  import { api, type DashboardData, type QueueEntry } from './api'
+
   export let demo = false
   export let onLogout: () => Promise<void>
 
-  interface QueueEntry {
-    assignmentId: number
-    subjectId: number
-    type: string
-    japanese: string
-    primaryMeaning: string
-    primaryReading?: string
-    srsStage: number
-    stageName: string
-    level: number
-    imageUrl?: string
-  }
-
-  interface Dashboard {
-    username: string
-    level: number
-    reviewsAvailable: number
-    lessonsAvailable: number
-    burnedCount: number
-    stageCounts: Array<{ stage: number; name: string; count: number }>
-    dueSubjects: QueueEntry[]
-  }
-
-  let dashboard: Dashboard | null = null
+  let dashboard: DashboardData | null = null
   let queue: QueueEntry[] = []
   let queueTitle = ''
   let error = ''
@@ -39,11 +18,7 @@
     busy = true
     error = ''
     try {
-      const response = await fetch('/api/dashboard')
-      if (!response.ok) {
-        throw new Error((await response.json()).error ?? 'Không tải được dashboard')
-      }
-      dashboard = await response.json()
+      dashboard = await api.dashboard()
     } catch (caught) {
       error = caught instanceof Error ? caught.message : String(caught)
     } finally {
@@ -52,14 +27,13 @@
   }
 
   async function loadQueue(kind: 'reviews' | 'lessons'): Promise<void> {
-    const response = await fetch(`/api/queue?kind=${kind}`)
-    const body = await response.json()
-    if (!response.ok) {
-      error = body.error ?? 'Không tải được queue'
-      return
+    try {
+      const result = await api.queue(kind)
+      queue = result.items
+      queueTitle = kind === 'reviews' ? 'Reviews' : 'Lessons'
+    } catch (caught) {
+      error = caught instanceof Error ? caught.message : String(caught)
     }
-    queue = body.items
-    queueTitle = kind === 'reviews' ? 'Reviews' : 'Lessons'
   }
 </script>
 
