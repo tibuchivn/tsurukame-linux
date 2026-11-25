@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
 
   import {
     api,
@@ -8,6 +8,7 @@
     type QueueEntry,
   } from './api'
   import { t, tt } from './i18n'
+  import { applyKanaKeystroke } from './kanaTyping'
 
   export let onBack: () => void
   export let onOpenSubject: (subjectId: number) => void
@@ -27,6 +28,32 @@
   let busy = false
   let batchSize = 5
   let autoplay = false
+  let answerEl: HTMLInputElement | null = null
+
+  /** Same live conversion as the review screen (reading quiz only). */
+  function onBeforeInput(event: InputEvent): void {
+    if (taskType !== 'reading') {
+      return
+    }
+    if (event.inputType !== 'insertText' || event.data === null || event.data.length !== 1) {
+      return
+    }
+    const element = answerEl
+    if (element === null) {
+      return
+    }
+    const caret = element.selectionStart ?? element.value.length
+    const selectionEnd = element.selectionEnd ?? caret
+    const result = applyKanaKeystroke({ text: element.value, caret, selectionEnd }, event.data)
+    if (!result.handled) {
+      return
+    }
+    event.preventDefault()
+    answer = result.text
+    void tick().then(() => {
+      answerEl?.setSelectionRange(result.caret, result.caret)
+    })
+  }
 
   onMount(async () => {
     try {
@@ -242,7 +269,9 @@
 
     <form on:submit|preventDefault={submit}>
       <input
+        bind:this={answerEl}
         bind:value={answer}
+        on:beforeinput={onBeforeInput}
         placeholder={$t(taskType === 'meaning' ? 'lessons.meaningPlaceholder' : 'lessons.readingPlaceholder')}
         autocomplete="off"
         autofocus

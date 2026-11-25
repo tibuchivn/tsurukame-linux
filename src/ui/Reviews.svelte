@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
 
   import { api, type AnswerResult, type ReviewState, type ReviewSummary } from './api'
   import { t, tt } from './i18n'
+  import { applyKanaKeystroke } from './kanaTyping'
 
   export let onBack: () => void
 
@@ -14,6 +15,35 @@
   let error = ''
   let busy = false
   let showAccuracy = true
+  let answerEl: HTMLInputElement | null = null
+
+  /**
+   * Live romaji → kana, the way the iOS app behaves: only reading questions convert,
+   * the caret stays where the kana ends, and paste/IME input is left to the browser.
+   */
+  function onBeforeInput(event: InputEvent): void {
+    if (state?.question?.taskType !== 'reading') {
+      return
+    }
+    if (event.inputType !== 'insertText' || event.data === null || event.data.length !== 1) {
+      return
+    }
+    const element = answerEl
+    if (element === null) {
+      return
+    }
+    const caret = element.selectionStart ?? element.value.length
+    const selectionEnd = element.selectionEnd ?? caret
+    const result = applyKanaKeystroke({ text: element.value, caret, selectionEnd }, event.data)
+    if (!result.handled) {
+      return
+    }
+    event.preventDefault()
+    answer = result.text
+    void tick().then(() => {
+      answerEl?.setSelectionRange(result.caret, result.caret)
+    })
+  }
 
   onMount(async () => {
     try {
@@ -194,7 +224,9 @@
 
     <form on:submit|preventDefault={submit}>
       <input
+        bind:this={answerEl}
         bind:value={answer}
+        on:beforeinput={onBeforeInput}
         placeholder={$t(
           state.question.taskType === 'meaning'
             ? 'lessons.meaningPlaceholder'

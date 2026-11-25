@@ -294,3 +294,9 @@ export const kReplacements: Readonly<Record<string, string>> = {
 };
 export const kConsonants = new Set("bcdfghjklmnpqrstvwxyz")
 export const kN = new Set("nm")
+
+// Character sets from TKMKanaInput.m (same source as the table above).
+/** Vowels that can replace a selection with a kana character. */
+export const kVowels = new Set("aeiou")
+/** Letters that may follow "n"/"m" without turning it into ん. */
+export const kCanFollowN = new Set("aiueony")
