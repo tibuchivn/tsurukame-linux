@@ -176,6 +176,11 @@ const server = createServer(async (req, res) => {
       return
     }
 
+    if (req.method === 'GET' && url.pathname === '/api/stats') {
+      send(200, session.stats())
+      return
+    }
+
     if (req.method === 'GET' && url.pathname === '/api/browse') {
       const levelParam = url.searchParams.get('level')
       const level = levelParam === null || levelParam === '' ? undefined : Number(levelParam)

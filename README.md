@@ -24,8 +24,17 @@ Kế hoạch đầy đủ: `../PORT-PLAN.md`. Nguồn gốc oracle: `ORACLE-READ
 | M6a | Svelte UI (Login + Dashboard, SRS stage view, due list) + Node sidecar (session API, demo mode, static build) | ✅ chạy được, 5 test |
 | M6b | Tauri desktop shell (cửa sổ webview + tự spawn sidecar, kill khi thoát) | ✅ chạy được (đã kiểm chứng: app tự spawn sidecar, webview nối API) |
 | M7 | settings đầy đủ (14 key hành vi: meaningFirst, lessonBatchSize, reviewItemsLimit, exactMatch, fontSize, blur, autoplay, reviewOrder…), màn Cài đặt riêng, review theo batch `reviewBatchSize`, màn Tìm & duyệt (search kanji/nghĩa/reading/level) | ✅ 10 test (291 total), kiểm chứng trên browser |
+| M9 | Thống kê: phân bố SRS theo stage, dự báo review 24h/7 ngày, dự báo level up (quy tắc 90% kanji đạt Guru, chọn mốc theo kanji cần cuối cùng) | ✅ 8 test (301 total), kiểm chứng trên browser |
 
 Ghi chú: **Anki mode không được port** (không cần cho bản Linux) — không có toggle trong Settings và không có nhánh code nào cho nó.
+
+Các key settings thuần thẩm mỹ của iOS **cố ý bỏ qua** (không đổi hành vi, chỉ đổi giao diện — làm lại khi có nhu cầu):
+`selectedFonts`, `fontSize` cho từng loại chữ, màu SRS từng stage, `srsLevelIndicatorStyle`,
+`showSRSLevelIndicator`, `blurContextSentences` cho từng màn, `groupMeaningReading` cho từng loại,
+`animateSRSUpgrades`/`animateLevelUp`/`animateBurns`, `notificationsBadging`, `reviewOrderAll`,
+`singleReviewUndoDuration`, `reviewWrapUpThreshold` (hiện wrap-up dùng mặc định của engine),
+`useKatakanaForOnyomi`, `showFullAnswer`, `showAnswerImmediately`.
+
 
 ## Layout
 

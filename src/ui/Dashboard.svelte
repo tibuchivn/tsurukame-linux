@@ -9,6 +9,7 @@
   export let onOpenLessons: () => void
   export let onOpenReviews: () => void
   export let onOpenSettings: () => void
+  export let onOpenStats: () => void
   export let onOpenBrowse: () => void
   export let onOpenSubject: (subjectId: number) => void
 
@@ -52,6 +53,7 @@
     </p>
   </div>
   <div class="actions">
+    <button class="secondary" on:click={onOpenStats}>Thống kê</button>
     <button class="secondary" on:click={onOpenBrowse}>Tìm</button>
     <button class="secondary" on:click={onOpenSettings}>Cài đặt</button>
     <button class="secondary" on:click={load} disabled={busy}>Refresh</button>

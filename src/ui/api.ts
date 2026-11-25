@@ -63,6 +63,43 @@ export interface BrowseEntry {
   isBurned: boolean
 }
 
+export interface ForecastBucket {
+  start: number
+  end: number
+  count: number
+}
+
+export interface StageCount {
+  stage: number
+  name: string
+  category: string
+  count: number
+}
+
+export interface LevelForecast {
+  level: number
+  totalKanji: number
+  passedKanji: number
+  requiredKanji: number
+  remainingKanji: number
+  progress: number
+  projectedAt?: number
+  readyToLevelUp: boolean
+}
+
+export interface Stats {
+  level: number
+  stageCounts: StageCount[]
+  categoryCounts: Record<string, number>
+  reviewsAvailable: number
+  lessonsAvailable: number
+  burnedCount: number
+  hourly: ForecastBucket[]
+  daily: ForecastBucket[]
+  levelForecast: LevelForecast
+  generatedAt: number
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${apiBase}${path}`, {
     ...init,
@@ -222,6 +259,7 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ settings }),
     }),
+  stats: () => request<Stats>('/api/stats'),
   browse: (query: string, level?: number) =>
     request<{ items: BrowseEntry[] }>(
       `/api/browse?q=${encodeURIComponent(query)}${level === undefined ? '' : `&level=${level}`}`,

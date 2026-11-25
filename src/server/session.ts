@@ -28,6 +28,7 @@ import {
 } from '../srs/reviewItem.js'
 import { SrsStage, stageName } from '../srs/srsStage.js'
 import { DEMO_ASSIGNMENTS, DEMO_SUBJECTS, DEMO_USER } from './demoData.js'
+import { buildStats, type Stats } from './stats.js'
 import { parseAssignment, parseSubject, parseUser } from '../api/parse.js'
 
 export interface QueueEntry {
@@ -360,6 +361,21 @@ export class Session {
     this.studyMaterials.set(subjectId, saved)
     this.store?.saveStudyMaterials([saved])
     return { meaningNote: saved.meaningNote, meaningSynonyms: saved.meaningSynonyms }
+  }
+
+  /** Statistics screen payload: SRS distribution, forecast, level-up projection. */
+  stats(now?: number): Stats {
+    const at = now ?? Date.now() / 1000
+    const assignments = this.queueAssignments()
+    const context = this.filterContext()
+    return buildStats({
+      level: this.user?.level ?? 0,
+      assignments,
+      now: at,
+      reviewsAvailable: readyForReview(assignments, context).length,
+      lessonsAvailable: readyForLessons(assignments, context).length,
+      utcOffsetSeconds: -new Date(at * 1000).getTimezoneOffset() * 60,
+    })
   }
 
   /** Search / browse the cached catalogue (kanji, meanings, slug, level). */

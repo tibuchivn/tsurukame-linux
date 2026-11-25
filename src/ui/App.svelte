@@ -6,13 +6,14 @@
   import Login from './Login.svelte'
   import Reviews from './Reviews.svelte'
   import Settings from './Settings.svelte'
+  import Stats from './Stats.svelte'
   import SubjectDetail from './SubjectDetail.svelte'
 
   export let demo = false
   export let loggedIn = false
   export let offline = false
 
-  type View = 'dashboard' | 'lessons' | 'reviews' | 'subject' | 'settings' | 'browse'
+  type View = 'dashboard' | 'lessons' | 'reviews' | 'subject' | 'settings' | 'browse' | 'stats'
 
   let view: View = 'dashboard'
   let subjectId = 0
@@ -44,6 +45,8 @@
       <Reviews onBack={() => (view = 'dashboard')} />
     {:else if view === 'settings'}
       <Settings onBack={() => (view = 'dashboard')} />
+    {:else if view === 'stats'}
+      <Stats onBack={() => (view = 'dashboard')} />
     {:else if view === 'browse'}
       <Browse onBack={() => (view = 'dashboard')} onOpenSubject={openSubject} />
     {:else if view === 'subject'}
@@ -56,6 +59,7 @@
         onOpenLessons={() => (view = 'lessons')}
         onOpenReviews={() => (view = 'reviews')}
         onOpenSettings={() => (view = 'settings')}
+        onOpenStats={() => (view = 'stats')}
         onOpenBrowse={() => (view = 'browse')}
         onOpenSubject={openSubject}
       />
