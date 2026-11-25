@@ -176,6 +176,18 @@ const server = createServer(async (req, res) => {
       return
     }
 
+    if (req.method === 'GET' && url.pathname === '/api/browse') {
+      const levelParam = url.searchParams.get('level')
+      const level = levelParam === null || levelParam === '' ? undefined : Number(levelParam)
+      send(200, {
+        items: session.browse({
+          query: url.searchParams.get('q') ?? '',
+          level: Number.isInteger(level) ? (level as number) : undefined,
+        }),
+      })
+      return
+    }
+
     if (req.method === 'GET' && url.pathname === '/api/subject') {
       const subjectId = Number(url.searchParams.get('subjectId'))
       if (!Number.isInteger(subjectId)) {

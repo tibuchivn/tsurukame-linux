@@ -111,6 +111,17 @@ export interface SubjectDetail {
   }
 }
 
+export interface BrowseEntry {
+  subjectId: number
+  type: 'radical' | 'kanji' | 'vocabulary'
+  japanese: string
+  level: number
+  primaryMeaning: string
+  primaryReading?: string
+  stageName?: string
+  isBurned: boolean
+}
+
 export interface SessionOptions {
   demo?: boolean
   settings?: Partial<AppSettings>
@@ -323,6 +334,58 @@ export class Session {
         enqueueProgress(this.store.db, progress)
       }
     }
+  }
+
+  /** Search / browse the cached catalogue (kanji, meanings, slug, level). */
+  browse(options: { query?: string; level?: number; limit?: number } = {}): BrowseEntry[] {
+    const query = (options.query ?? '').trim().toLowerCase()
+    const limit = Math.min(200, Math.max(1, options.limit ?? 60))
+
+    const assignmentBySubject = new Map<number, Assignment>()
+    for (const assignment of this.assignments.values()) {
+      assignmentBySubject.set(assignment.subjectId, assignment)
+    }
+
+    const results: BrowseEntry[] = []
+    for (const subject of this.subjects.values()) {
+      if (options.level !== undefined && subject.level !== options.level) {
+        continue
+      }
+      const meanings = subject.meanings ?? []
+      if (query !== '') {
+        const haystacks = [
+          subject.japanese.toLowerCase(),
+          subject.slug.toLowerCase(),
+          ...meanings.map((meaning) => meaning.meaning.toLowerCase()),
+          ...(subject.readings ?? []).map((reading) => reading.reading.toLowerCase()),
+        ]
+        if (!haystacks.some((haystack) => haystack.includes(query))) {
+          continue
+        }
+      }
+
+      const assignment = assignmentBySubject.get(subject.id)
+      results.push({
+        subjectId: subject.id,
+        type: subject.objectType === 'kana_vocabulary' ? 'vocabulary' : subject.objectType,
+        japanese: subject.japanese,
+        level: subject.level,
+        primaryMeaning:
+          meanings.find((meaning) => meaning.type === 'primary')?.meaning ??
+          meanings[0]?.meaning ??
+          '',
+        primaryReading: subject.primaryReadings?.[0],
+        stageName:
+          assignment?.srsStageNumber === undefined
+            ? undefined
+            : stageName(assignment.srsStageNumber as SrsStage),
+        isBurned: assignment?.srsStageNumber === SrsStage.burned,
+      })
+    }
+
+    return results
+      .sort((left, right) => left.level - right.level || left.subjectId - right.subjectId)
+      .slice(0, limit)
   }
 
   /** Assignment + cached subject, flattened for the SRS queue rules. */
@@ -558,13 +621,20 @@ export class Session {
     const typed = taskType === 'reading' ? convertKanaText(rawAnswer).text : rawAnswer
 
     const source = { getSubject: (id: number) => this.subjects.get(id) }
-    return checkAnswer(
+    const result = checkAnswer(
       normalizedString(typed, taskType),
       subject,
       this.studyMaterials.get(subjectId),
       taskType,
       source,
     )
+
+    // iOS `exactMatch`: "almost right" answers are wrong instead of accepted.
+    if (this.appSettings.exactMatch && result.result === 'imprecise') {
+      return { result: 'incorrect', ranges: result.ranges }
+    }
+
+    return result
   }
 
   /**
@@ -597,7 +667,19 @@ export class Session {
 
   /** Builds a review session from the due queue (meaning + reading per subject). */
   startReview(): ReviewState {
-    const items: EngineItem[] = this.queue('reviews').map((entry) => ({
+    const due = this.queue('reviews')
+    const ordered =
+      this.appSettings.reviewOrder === 'random'
+        ? [...due].sort(() => Math.random() - 0.5)
+        : [...due].sort(
+            (left, right) => left.level - right.level || left.subjectId - right.subjectId,
+          )
+
+    const limited = this.appSettings.reviewItemsLimitEnabled
+      ? ordered.slice(0, this.appSettings.reviewItemsLimit)
+      : ordered
+
+    const items: EngineItem[] = limited.map((entry) => ({
       assignmentId: entry.assignmentId,
       subjectId: entry.subjectId,
       tasks: entry.primaryReading === undefined ? ['meaning'] : ['meaning', 'reading'],
@@ -608,7 +690,11 @@ export class Session {
       (item, wrongs) => {
         void this.completeReviewItem(item, wrongs)
       },
-      { groupTasks: this.appSettings.groupMeaningReading },
+      {
+        groupTasks: this.appSettings.groupMeaningReading,
+        batchSize: this.appSettings.reviewBatchSize,
+        meaningFirst: this.appSettings.meaningFirst,
+      },
     )
     return this.reviewState()
   }

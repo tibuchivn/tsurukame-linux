@@ -53,25 +53,43 @@ export class ReviewEngine {
   constructor(
     items: EngineItem[],
     onItemComplete: (item: EngineItem, wrongs: { meaning: number; reading: number }) => void | Promise<void> = () => {},
-    options: { groupTasks?: boolean } = {},
+    options: { groupTasks?: boolean; batchSize?: number; meaningFirst?: boolean } = {},
   ) {
     this.items = items
     this.onItemComplete = onItemComplete
-    // groupTasks (iOS: groupMeaningReading) asks meaning+reading back-to-back;
-    // otherwise all meanings are asked first, then all readings.
-    this.queue =
-      options.groupTasks === false
-        ? [
-            ...items.flatMap((item, itemIndex) =>
-              item.tasks.includes('meaning') ? [{ item, task: 'meaning' as TaskType, itemIndex }] : [],
-            ),
-            ...items.flatMap((item, itemIndex) =>
-              item.tasks.includes('reading') ? [{ item, task: 'reading' as TaskType, itemIndex }] : [],
-            ),
-          ]
-        : items.flatMap((item, itemIndex) =>
-            item.tasks.map((task) => ({ item, task, itemIndex })),
-          )
+
+    // iOS semantics: `meaningFirst` fixes the order inside a subject, and
+    // `groupMeaningReading` decides whether both tasks of a subject are asked
+    // back-to-back or in waves per batch of `reviewBatchSize` items.
+    const orderedTasks = (item: EngineItem): TaskType[] =>
+      options.meaningFirst === false ? [...item.tasks].reverse() : item.tasks
+
+    if (options.groupTasks === false) {
+      const chunkSize = Math.max(1, options.batchSize ?? items.length)
+      const flat: EngineTask[] = []
+      for (let start = 0; start < items.length; start += chunkSize) {
+        const chunk = items
+          .slice(start, start + chunkSize)
+          .map((item, offset) => ({ item, itemIndex: start + offset }))
+        flat.push(
+          ...chunk.flatMap(({ item, itemIndex }) =>
+            orderedTasks(item)
+              .slice(0, 1)
+              .map((task) => ({ item, task, itemIndex })),
+          ),
+          ...chunk.flatMap(({ item, itemIndex }) =>
+            orderedTasks(item)
+              .slice(1)
+              .map((task) => ({ item, task, itemIndex })),
+          ),
+        )
+      }
+      this.queue = flat
+    } else {
+      this.queue = items.flatMap((item, itemIndex) =>
+        orderedTasks(item).map((task) => ({ item, task, itemIndex })),
+      )
+    }
     this.currentTask = this.queue.shift() ?? null
   }
 

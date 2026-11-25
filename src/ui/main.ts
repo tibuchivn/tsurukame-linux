@@ -23,6 +23,14 @@ async function start(): Promise<void> {
   } catch {
     // Sidecar not up yet: render the login screen and let the user retry.
   }
+
+  try {
+    const settings = await api.settings()
+    document.documentElement.style.setProperty('--jp-scale', String(settings.fontSize))
+  } catch {
+    // Settings are optional for boot.
+  }
+
   new App({ target: root, props: state })
 }
 

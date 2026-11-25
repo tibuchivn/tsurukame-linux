@@ -8,6 +8,7 @@
   --accent: #ff4b8b;
   --ok: #35c07a;
   --warn: #f0b429;
+  --jp-scale: 1;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
@@ -55,6 +56,14 @@ input {
   background: #12141a;
   color: var(--text);
   width: 100%;
+}
+
+/* The full-width rule above is for text fields; checkboxes must stay intrinsic. */
+input[type='checkbox'],
+input[type='radio'] {
+  width: auto;
+  padding: 0;
+  accent-color: var(--accent);
 }
 
 .card {

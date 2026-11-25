@@ -12,8 +12,18 @@
   let feedbackKind: 'ok' | 'bad' | '' = ''
   let error = ''
   let busy = false
+  let showAccuracy = true
 
-  onMount(start)
+  onMount(async () => {
+    try {
+      const settings = await api.settings()
+      showAccuracy = settings.showReviewAccuracy
+      document.documentElement.style.setProperty('--jp-scale', String(settings.fontSize))
+    } catch {
+      // Settings are optional here.
+    }
+    await start()
+  })
 
   async function start(): Promise<void> {
     busy = true
@@ -147,8 +157,11 @@
   <section class="card">
     <h2>Xong phiên ôn</h2>
     <p>
-      Đã ôn <strong>{summary.reviewed}</strong>/{summary.total} mục · độ chính xác
-      <strong>{summary.accuracy}%</strong> ({summary.tasksCorrect}/{summary.tasksAnswered} câu)
+      Đã ôn <strong>{summary.reviewed}</strong>/{summary.total} mục
+      {#if showAccuracy}
+        · độ chính xác <strong>{summary.accuracy}%</strong>
+        ({summary.tasksCorrect}/{summary.tasksAnswered} câu)
+      {/if}
     </p>
     {#if summary.wrongCounts.length > 0}
       <h3>Sai</h3>
@@ -244,7 +257,7 @@
   }
 
   .hero {
-    font-size: 4rem;
+    font-size: calc(4rem * var(--jp-scale, 1));
     margin: 0.25rem 0;
     line-height: 1.1;
   }

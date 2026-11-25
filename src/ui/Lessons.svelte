@@ -24,13 +24,26 @@
   let learned = 0
   let error = ''
   let busy = false
+  let batchSize = 5
+  let autoplay = false
 
-  onMount(loadQueue)
+  onMount(async () => {
+    try {
+      const settings = await api.settings()
+      batchSize = settings.lessonBatchSize
+      autoplay = settings.playAudioAutomatically
+      document.documentElement.style.setProperty('--jp-scale', String(settings.fontSize))
+    } catch {
+      // Settings are optional here.
+    }
+    await loadQueue()
+  })
 
   async function loadQueue(): Promise<void> {
     try {
       const result = await api.queue('lessons')
-      queue = result.items
+      // iOS `lessonBatchSize`: one session teaches at most this many subjects.
+      queue = result.items.slice(0, batchSize)
       if (queue.length === 0) {
         phase = 'done'
       }
@@ -208,7 +221,7 @@
     {/if}
 
     {#each detail.audioUrls.slice(0, 3) as audioUrl}
-      <audio controls src={audioUrl}></audio>
+      <audio controls src={audioUrl} autoplay={autoplay && audioUrl === detail.audioUrls[0]}></audio>
     {/each}
 
     <button on:click={beginQuiz}>Bắt đầu kiểm tra</button>
@@ -309,7 +322,7 @@
   }
 
   .hero {
-    font-size: 4rem;
+    font-size: calc(4rem * var(--jp-scale, 1));
     margin: 0.25rem 0;
     line-height: 1.1;
   }

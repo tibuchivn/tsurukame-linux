@@ -40,6 +40,27 @@ export interface AppSettings {
   lessonOrder: string[]
   groupMeaningReading: boolean
   reviewBatchSize: number
+  meaningFirst: boolean
+  lessonBatchSize: number
+  reviewItemsLimitEnabled: boolean
+  reviewItemsLimit: number
+  exactMatch: boolean
+  showReviewAccuracy: boolean
+  playAudioAutomatically: boolean
+  blurContextSentences: boolean
+  fontSize: number
+  reviewOrder: 'random' | 'level'
+}
+
+export interface BrowseEntry {
+  subjectId: number
+  type: string
+  japanese: string
+  level: number
+  primaryMeaning: string
+  primaryReading?: string
+  stageName?: string
+  isBurned: boolean
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -201,4 +222,8 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ settings }),
     }),
+  browse: (query: string, level?: number) =>
+    request<{ items: BrowseEntry[] }>(
+      `/api/browse?q=${encodeURIComponent(query)}${level === undefined ? '' : `&level=${level}`}`,
+    ),
 }

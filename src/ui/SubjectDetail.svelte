@@ -9,7 +9,23 @@
   let detail: SubjectDetail | null = null
   let error = ''
 
-  onMount(load)
+  let blurSentences = true
+  let revealed = new Set<number>()
+
+  onMount(async () => {
+    try {
+      const settings = await api.settings()
+      blurSentences = settings.blurContextSentences
+      document.documentElement.style.setProperty('--jp-scale', String(settings.fontSize))
+    } catch {
+      // Settings are optional here.
+    }
+    await load()
+  })
+
+  function reveal(position: number): void {
+    revealed = new Set(revealed).add(position)
+  }
 
   async function load(): Promise<void> {
     try {
@@ -148,8 +164,14 @@
     <section class="card">
       <h3>Câu ví dụ</h3>
       <ul class="sentences">
-        {#each detail.contextSentences as sentence}
-          <li>
+        {#each detail.contextSentences as sentence, position}
+          <li
+            class:blurred={blurSentences && !revealed.has(position)}
+            role="button"
+            tabindex="0"
+            on:click={() => reveal(position)}
+            on:keydown={(event) => event.key === 'Enter' && reveal(position)}
+          >
             <p class="jp">{sentence.ja}</p>
             <p class="muted">{sentence.en}</p>
           </li>
@@ -233,7 +255,7 @@
   }
 
   .hero {
-    font-size: 4rem;
+    font-size: calc(4rem * var(--jp-scale, 1));
     margin: 0;
     line-height: 1;
   }
@@ -299,6 +321,12 @@
     padding: 0;
     display: grid;
     gap: 0.75rem;
+  }
+
+  .sentences li.blurred p {
+    filter: blur(5px);
+    cursor: pointer;
+    user-select: none;
   }
 
   .sentences p {

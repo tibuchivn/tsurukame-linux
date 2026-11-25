@@ -1,17 +1,18 @@
 <script lang="ts">
   import { onMount } from 'svelte'
 
-  import { api, type AppSettings, type DashboardData, type QueueEntry } from './api'
+  import { api, type DashboardData, type QueueEntry } from './api'
 
   export let demo = false
   export let offline = false
   export let onLogout: () => Promise<void>
   export let onOpenLessons: () => void
   export let onOpenReviews: () => void
+  export let onOpenSettings: () => void
+  export let onOpenBrowse: () => void
   export let onOpenSubject: (subjectId: number) => void
 
   let dashboard: DashboardData | null = null
-  let settings: AppSettings | null = null
   let queue: QueueEntry[] = []
   let queueTitle = ''
   let error = ''
@@ -24,19 +25,10 @@
     error = ''
     try {
       dashboard = await api.dashboard()
-      settings = await api.settings()
     } catch (caught) {
       error = caught instanceof Error ? caught.message : String(caught)
     } finally {
       busy = false
-    }
-  }
-
-  async function saveSettings(partial: Partial<AppSettings>): Promise<void> {
-    try {
-      settings = await api.saveSettings(partial)
-    } catch (caught) {
-      error = caught instanceof Error ? caught.message : String(caught)
     }
   }
 
@@ -60,6 +52,8 @@
     </p>
   </div>
   <div class="actions">
+    <button class="secondary" on:click={onOpenBrowse}>Tìm</button>
+    <button class="secondary" on:click={onOpenSettings}>Cài đặt</button>
     <button class="secondary" on:click={load} disabled={busy}>Refresh</button>
     <button class="secondary" on:click={onLogout}>Đăng xuất</button>
   </div>
@@ -126,48 +120,6 @@
         {/each}
       </ul>
     {/if}
-  </section>
-{/if}
-
-{#if settings}
-  <section class="card">
-    <h3>Cài đặt</h3>
-    <label class="setting">
-      <input
-        type="checkbox"
-        checked={settings.showKanaOnlyVocab}
-        on:change={(event) => saveSettings({ showKanaOnlyVocab: event.currentTarget.checked })}
-      />
-      Hiện kana-only vocabulary trong reviews/lessons
-    </label>
-    <label class="setting">
-      <input
-        type="checkbox"
-        checked={settings.groupMeaningReading}
-        on:change={(event) => saveSettings({ groupMeaningReading: event.currentTarget.checked })}
-      />
-      Hỏi nghĩa rồi reading liền nhau cho cùng một từ
-    </label>
-    <label class="setting">
-      <input
-        type="checkbox"
-        checked={settings.prioritizeCurrentLevel}
-        on:change={(event) => saveSettings({ prioritizeCurrentLevel: event.currentTarget.checked })}
-      />
-      Ưu tiên level hiện tại khi xếp lesson
-    </label>
-    <label class="setting">
-      Số item mỗi lượt review
-      <input
-        class="number"
-        type="number"
-        min="1"
-        max="10"
-        value={settings.reviewBatchSize}
-        on:change={(event) => saveSettings({ reviewBatchSize: Number(event.currentTarget.value) })}
-      />
-    </label>
-    <p class="muted">Lưu ở $XDG_CONFIG_HOME/tsurukame/settings.json</p>
   </section>
 {/if}
 
