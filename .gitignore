@@ -1,0 +1,9 @@
+node_modules/
+dist/
+oracle/.build/
+oracle/fixtures/results.jsonl
+oracle/fixtures/cases.jsonl
+oracle/fixtures/gen.log
+oracle/fixtures/oracle.err
+*.log
+.DS_Store
