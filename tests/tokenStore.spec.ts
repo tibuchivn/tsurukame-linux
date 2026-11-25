@@ -7,7 +7,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { DEMO_ASSIGNMENTS, DEMO_SUBJECTS, DEMO_USER } from '../src/server/demoData.js'
 import { Session } from '../src/server/session.js'
-import { clearToken, loadToken, saveToken, tokenFilePath } from '../src/server/tokenStore.js'
+import {
+  clearToken,
+  loadToken,
+  saveToken,
+  secretToolPath,
+  tokenFilePath,
+} from '../src/server/tokenStore.js'
 
 const dirs: string[] = []
 let previousConfig: string | undefined
@@ -90,6 +96,29 @@ function api(options: { userStatus?: number } = {}): typeof fetch {
   }) as typeof fetch
 }
 
+describe('keyring detection', () => {
+  it('finds secret-tool without relying on a --version flag', () => {
+    // `secret-tool --version` exits 2, which made an earlier probe disable the keyring for
+    // every user; detection is a PATH/filesystem lookup now.
+    const previous = process.env.TSURUKAME_NO_KEYRING
+    delete process.env.TSURUKAME_NO_KEYRING
+    try {
+      const tool = secretToolPath()
+      if (tool === undefined) {
+        // Minimal containers without libsecret: the file fallback covers this case.
+        expect(tool).toBeUndefined()
+        return
+      }
+      expect(tool.endsWith('secret-tool')).toBe(true)
+      expect(statSync(tool).isFile()).toBe(true)
+    } finally {
+      if (previous !== undefined) {
+        process.env.TSURUKAME_NO_KEYRING = previous
+      }
+    }
+  })
+})
+
 describe('token storage', () => {
   it('writes a 0600 file when the keyring is not used and reads it back', () => {
     const storage = saveToken('  token-abc  ', { useKeyring: false })
@@ -148,6 +177,20 @@ describe('session remembers the token', () => {
     await expect(subject.restore()).resolves.toBe(false)
     expect(subject.isLoggedIn).toBe(false)
     expect(loadToken({ useKeyring: false })).toBeUndefined()
+  })
+
+  it('refuses to fall back to the cached account when the token is rejected', async () => {
+    // First launch caches the account and the token...
+    const first = session(api())
+    await first.login('good-token')
+    expect(loadToken()?.token).toBe('good-token')
+
+    // ...then the same cache is opened with a server that rejects the token. Falling back
+    // to the cached user would show a "logged in" app that can never sync.
+    const second = session(api({ userStatus: 401 }))
+    await expect(second.login('good-token')).rejects.toThrow()
+    expect(second.isLoggedIn).toBe(false)
+    expect(loadToken()).toBeUndefined()
   })
 
   it('does nothing when no token was stored', async () => {

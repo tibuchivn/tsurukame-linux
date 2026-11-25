@@ -262,6 +262,18 @@ export class Session {
         tokenStorage: storage ?? 'not stored',
       })
     } catch (error) {
+      // A rejected token is not an offline start: caching the account must not hide a
+      // revoked/typo'd token, or the app silently "restores" a session that cannot sync.
+      const status = (error as { status?: number }).status
+      if (status === 401 || status === 403) {
+        this.client = undefined
+        if (!this.demo) {
+          clearToken()
+        }
+        logWarn('login: token rejected', { status })
+        throw error
+      }
+
       // Offline start: fall back to the cached account instead of forcing a login.
       if (this.cachedUser === undefined) {
         this.client = undefined

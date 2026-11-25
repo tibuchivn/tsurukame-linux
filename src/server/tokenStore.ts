@@ -2,7 +2,15 @@
 // Preference order: the session keyring (secret-tool / libsecret), then a 0600 file in
 // $XDG_CONFIG_HOME/tsurukame/token. The token is never logged.
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
@@ -22,21 +30,49 @@ export function tokenFilePath(): string {
   return join(base, 'tsurukame', 'token')
 }
 
+let cachedSecretTool: string | null | undefined
+
 /**
- * `TSURUKAME_NO_KEYRING=1` keeps tests (and one-off scripts) away from the real
- * keyring, which would otherwise be overwritten by a throwaway token.
+ * Locates `secret-tool` ourselves: `secret-tool --version` exits 2 (it only prints usage),
+ * so probing it with a flag silently disabled the keyring and every token fell back to a
+ * plaintext file. `TSURUKAME_NO_KEYRING=1` keeps tests away from the real keyring.
  */
-function keyringAvailable(): boolean {
+export function secretToolPath(): string | undefined {
   if (process.env.TSURUKAME_NO_KEYRING === '1') {
-    return false
+    return undefined
   }
-  const result = spawnSync('secret-tool', ['--version'], { encoding: 'utf8' })
-  return result.status === 0
+  if (cachedSecretTool !== undefined) {
+    return cachedSecretTool ?? undefined
+  }
+
+  const candidates = [
+    '/usr/bin/secret-tool',
+    '/usr/local/bin/secret-tool',
+    '/bin/secret-tool',
+    ...(process.env.PATH ?? '')
+      .split(':')
+      .filter((dir) => dir !== '')
+      .map((dir) => join(dir, 'secret-tool')),
+  ]
+
+  const found = candidates.find((candidate) => {
+    try {
+      return statSync(candidate).isFile()
+    } catch {
+      return false
+    }
+  })
+  cachedSecretTool = found ?? null
+  return found
 }
 
 function keyringStore(token: string): boolean {
+  const tool = secretToolPath()
+  if (tool === undefined) {
+    return false
+  }
   const result = spawnSync(
-    'secret-tool',
+    tool,
     ['store', `--label=${KEYRING_LABEL}`, 'service', KEYRING_SERVICE, 'account', KEYRING_ACCOUNT],
     { input: token, encoding: 'utf8' },
   )
@@ -44,8 +80,12 @@ function keyringStore(token: string): boolean {
 }
 
 function keyringLoad(): string | undefined {
+  const tool = secretToolPath()
+  if (tool === undefined) {
+    return undefined
+  }
   const result = spawnSync(
-    'secret-tool',
+    tool,
     ['lookup', 'service', KEYRING_SERVICE, 'account', KEYRING_ACCOUNT],
     { encoding: 'utf8' },
   )
@@ -57,7 +97,11 @@ function keyringLoad(): string | undefined {
 }
 
 function keyringClear(): void {
-  spawnSync('secret-tool', ['clear', 'service', KEYRING_SERVICE, 'account', KEYRING_ACCOUNT], {
+  const tool = secretToolPath()
+  if (tool === undefined) {
+    return
+  }
+  spawnSync(tool, ['clear', 'service', KEYRING_SERVICE, 'account', KEYRING_ACCOUNT], {
     encoding: 'utf8',
   })
 }
@@ -73,7 +117,7 @@ export function saveToken(
   }
 
   const useKeyring = options.useKeyring ?? true
-  if (useKeyring && keyringAvailable() && keyringStore(trimmed)) {
+  if (useKeyring && keyringStore(trimmed)) {
     // A stale plaintext copy from an earlier run would defeat the keyring.
     removeTokenFile()
     return 'keyring'
@@ -92,7 +136,7 @@ export function saveToken(
 
 export function loadToken(options: { useKeyring?: boolean } = {}): StoredToken | undefined {
   const useKeyring = options.useKeyring ?? true
-  if (useKeyring && keyringAvailable()) {
+  if (useKeyring) {
     const fromKeyring = keyringLoad()
     if (fromKeyring !== undefined) {
       return { token: fromKeyring, storage: 'keyring' }
@@ -120,8 +164,6 @@ function removeTokenFile(): void {
 }
 
 export function clearToken(): void {
-  if (keyringAvailable()) {
-    keyringClear()
-  }
+  keyringClear()
   removeTokenFile()
 }
