@@ -226,4 +226,13 @@ export const api = {
     request<{ items: BrowseEntry[] }>(
       `/api/browse?q=${encodeURIComponent(query)}${level === undefined ? '' : `&level=${level}`}`,
     ),
+  saveStudyMaterials: (body: {
+    subjectId: number
+    meaningNote?: string
+    meaningSynonyms?: string[]
+  }) =>
+    request<{ meaningNote?: string; meaningSynonyms: string[] }>('/api/study-materials', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
 }

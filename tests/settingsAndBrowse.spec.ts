@@ -37,10 +37,36 @@ function collection(data: unknown[]): Response {
   )
 }
 
-function mockApi(): typeof fetch {
+interface RecordedWrite {
+  method: string
+  url: string
+  body: unknown
+}
+
+function mockApi(writes: RecordedWrite[] = []): typeof fetch {
   return (async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input)
-    if (init?.method === 'POST' || init?.method === 'PUT') {
+    const method = init?.method ?? 'GET'
+    if ((method === 'POST' || method === 'PUT') && url.includes('/study_materials')) {
+      const body = JSON.parse(String(init?.body ?? '{}')) as {
+        study_material?: { subject_id?: number; meaning_note?: string; meaning_synonyms?: string[] }
+      }
+      writes.push({ method, url, body: body.study_material })
+      const material = body.study_material ?? {}
+      return new Response(
+        JSON.stringify({
+          id: 77,
+          data: {
+            subject_id: material.subject_id,
+            meaning_note: material.meaning_note ?? null,
+            meaning_synonyms: material.meaning_synonyms ?? [],
+            hidden: false,
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )
+    }
+    if (method === 'POST' || method === 'PUT') {
       return new Response('', { status: 200 })
     }
     if (url.endsWith('/user')) {
@@ -62,14 +88,17 @@ function mockApi(): typeof fetch {
   }) as typeof fetch
 }
 
-async function sessionWith(settings: Partial<typeof DEFAULT_SETTINGS>): Promise<Session> {
+async function sessionWith(
+  settings: Partial<typeof DEFAULT_SETTINGS>,
+  writes: RecordedWrite[] = [],
+): Promise<Session> {
   const dir = tempDir()
   const settingsPath = join(dir, 'settings.json')
   saveSettings({ ...DEFAULT_SETTINGS, ...settings }, settingsPath)
   const session = new Session({
     dbPath: join(dir, 'cache.db'),
     settingsPath,
-    fetchImpl: mockApi(),
+    fetchImpl: mockApi(writes),
   })
   await session.login('token')
   return session
@@ -196,5 +225,32 @@ describe('session uses the settings', () => {
     const entry = byLevel[0]
     expect(entry).toBeDefined()
     expect(entry?.stageName === undefined || typeof entry.stageName === 'string').toBe(true)
+  })
+})
+
+describe('study materials', () => {
+  it('POSTs the first note and then PUTs updates through the same id', async () => {
+    const writes: RecordedWrite[] = []
+    const session = await sessionWith({}, writes)
+
+    const first = await session.updateStudyMaterials(440, { meaningNote: 'mặt trời' })
+    expect(first.meaningNote).toBe('mặt trời')
+    expect(writes[0]).toMatchObject({ method: 'POST', url: expect.stringContaining('/study_materials') })
+
+    const chapter2 = await session.updateStudyMaterials(440, {
+      meaningNote: 'mặt trời',
+      meaningSynonyms: ['thái dương'],
+    })
+    expect(chapter2.meaningSynonyms).toEqual(['thái dương'])
+    expect(writes[1]).toMatchObject({ method: 'PUT' })
+    expect(writes[1]?.url).toMatch(/\/study_materials\/77$/)
+    // The subject detail now shows the stored note.
+    expect(session.subjectDetail(440).studyMaterials?.meaningNote).toBe('mặt trời')
+  })
+
+  it('refuses to pretend it saved while running without a token', async () => {
+    const demo = new Session({ demo: true })
+    await demo.login('demo')
+    await expect(demo.updateStudyMaterials(440, { meaningNote: 'x' })).rejects.toThrow(/token/i)
   })
 })

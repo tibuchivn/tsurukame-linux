@@ -11,6 +11,10 @@
 
   let blurSentences = true
   let revealed = new Set<number>()
+  let noteDraft = ''
+  let synonymsDraft = ''
+  let savingNote = false
+  let noteStatus = ''
 
   onMount(async () => {
     try {
@@ -27,9 +31,42 @@
     revealed = new Set(revealed).add(position)
   }
 
+  async function saveNote(): Promise<void> {
+    savingNote = true
+    noteStatus = ''
+    try {
+      const saved = await api.saveStudyMaterials({
+        subjectId,
+        meaningNote: noteDraft,
+        meaningSynonyms: synonymsDraft
+          .split(',')
+          .map((synonym) => synonym.trim())
+          .filter((synonym) => synonym !== ''),
+      })
+      noteStatus = 'Đã lưu'
+      if (detail !== null) {
+        detail = {
+          ...detail,
+          studyMaterials: {
+            meaningNote: saved.meaningNote,
+            readingNote: detail.studyMaterials?.readingNote,
+            meaningSynonyms: saved.meaningSynonyms,
+            hidden: detail.studyMaterials?.hidden ?? false,
+          },
+        }
+      }
+    } catch (caught) {
+      noteStatus = caught instanceof Error ? caught.message : String(caught)
+    } finally {
+      savingNote = false
+    }
+  }
+
   async function load(): Promise<void> {
     try {
       detail = await api.subject(subjectId)
+      noteDraft = detail.studyMaterials?.meaningNote ?? ''
+      synonymsDraft = (detail.studyMaterials?.meaningSynonyms ?? []).join(', ')
     } catch (caught) {
       error = caught instanceof Error ? caught.message : String(caught)
     }
@@ -202,20 +239,24 @@
     </section>
   {/if}
 
-  {#if detail.studyMaterials}
-    <section class="card">
-      <h3>Ghi chú của bạn</h3>
-      {#if detail.studyMaterials.meaningSynonyms.length > 0}
-        <p><span class="muted">Synonym:</span> {detail.studyMaterials.meaningSynonyms.join(', ')}</p>
-      {/if}
-      {#if detail.studyMaterials.meaningNote}
-        <p><span class="muted">Nghĩa:</span> {detail.studyMaterials.meaningNote}</p>
-      {/if}
-      {#if detail.studyMaterials.readingNote}
-        <p><span class="muted">Cách đọc:</span> {detail.studyMaterials.readingNote}</p>
-      {/if}
-    </section>
-  {/if}
+  <section class="card">
+    <h3>Ghi chú của bạn</h3>
+    <label class="field">
+      <span class="muted">Nghĩa (ghi chú tự do)</span>
+      <textarea rows="3" bind:value={noteDraft} placeholder="mẹo nhớ của bạn…"></textarea>
+    </label>
+    <label class="field">
+      <span class="muted">Synonym (cách nhau bằng dấu phẩy)</span>
+      <input bind:value={synonymsDraft} placeholder="vd: mặt trời, ban ngày" />
+    </label>
+    <div class="row">
+      <button on:click={saveNote} disabled={savingNote}>Lưu ghi chú</button>
+      {#if noteStatus}<span class="muted">{noteStatus}</span>{/if}
+    </div>
+    {#if detail.studyMaterials?.readingNote}
+      <p class="muted">Cách đọc: {detail.studyMaterials.readingNote}</p>
+    {/if}
+  </section>
 {/if}
 
 <style>
@@ -321,6 +362,34 @@
     padding: 0;
     display: grid;
     gap: 0.75rem;
+  }
+
+  .field {
+    display: block;
+    margin-bottom: 0.6rem;
+  }
+
+  .field span {
+    display: block;
+    font-size: 0.8rem;
+    margin-bottom: 0.25rem;
+  }
+
+  textarea {
+    font: inherit;
+    width: 100%;
+    border-radius: 8px;
+    border: 1px solid #343a46;
+    background: #12141a;
+    color: var(--text);
+    padding: 0.5rem 0.7rem;
+    resize: vertical;
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
   }
 
   .sentences li.blurred p {

@@ -188,6 +188,27 @@ const server = createServer(async (req, res) => {
       return
     }
 
+    if (req.method === 'POST' && url.pathname === '/api/study-materials') {
+      const raw = (await readJson(req)) as Record<string, unknown>
+      const subjectId = Number(raw.subjectId)
+      if (!Number.isInteger(subjectId)) {
+        send(400, { error: 'subjectId is required' })
+        return
+      }
+      try {
+        const saved = await session.updateStudyMaterials(subjectId, {
+          meaningNote: typeof raw.meaningNote === 'string' ? raw.meaningNote : undefined,
+          meaningSynonyms: Array.isArray(raw.meaningSynonyms)
+            ? raw.meaningSynonyms.filter((synonym): synonym is string => typeof synonym === 'string')
+            : undefined,
+        })
+        send(200, saved)
+      } catch (error) {
+        send(502, { error: error instanceof Error ? error.message : String(error) })
+      }
+      return
+    }
+
     if (req.method === 'GET' && url.pathname === '/api/subject') {
       const subjectId = Number(url.searchParams.get('subjectId'))
       if (!Number.isInteger(subjectId)) {

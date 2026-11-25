@@ -200,6 +200,48 @@ export class WaniKaniClient {
     }
   }
 
+  /**
+   * PUT /study_materials/{id} (existing note) or POST /study_materials (first note).
+   * iOS writes through `LocalCachingClient` the same two endpoints.
+   */
+  async saveStudyMaterial(material: {
+    id?: number
+    subjectId: number
+    meaningNote?: string
+    meaningSynonyms?: string[]
+  }): Promise<StudyMaterial> {
+    const payload = {
+      study_material: {
+        subject_id: material.subjectId,
+        meaning_note: material.meaningNote ?? null,
+        meaning_synonyms: material.meaningSynonyms ?? [],
+      },
+    }
+
+    const resource = await this.request<{
+      id: number
+      data: {
+        subject_id: number
+        meaning_note?: string | null
+        reading_note?: string | null
+        meaning_synonyms?: string[] | null
+        hidden?: boolean
+      }
+    }>(material.id === undefined ? '/study_materials' : `/study_materials/${material.id}`, {
+      method: material.id === undefined ? 'POST' : 'PUT',
+      body: JSON.stringify(payload),
+    })
+
+    return {
+      id: resource.id,
+      subjectId: resource.data.subject_id,
+      meaningNote: resource.data.meaning_note ?? undefined,
+      readingNote: resource.data.reading_note ?? undefined,
+      meaningSynonyms: resource.data.meaning_synonyms ?? [],
+      hidden: resource.data.hidden ?? false,
+    }
+  }
+
   /** PUT /assignments/{id}/start — a lesson was started. */
   async startAssignment(assignmentId: number, body: StartAssignmentBody): Promise<void> {
     await this.request(

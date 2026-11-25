@@ -336,6 +336,32 @@ export class Session {
     }
   }
 
+  /**
+   * Writes a note/synonyms through PUT (or POST the first time) /study_materials.
+   * Not queued offline: the user is editing text, so surfacing the error is better
+   * than silently keeping an unsynced draft.
+   */
+  async updateStudyMaterials(
+    subjectId: number,
+    changes: { meaningNote?: string; meaningSynonyms?: string[] },
+  ): Promise<{ meaningNote?: string; meaningSynonyms: string[] }> {
+    if (this.client === undefined) {
+      throw new Error('Chưa đăng nhập bằng token WaniKani thật — không lưu được ghi chú.')
+    }
+
+    const existing = this.studyMaterials.get(subjectId)
+    const saved = await this.client.saveStudyMaterial({
+      id: existing?.id,
+      subjectId,
+      meaningNote: changes.meaningNote ?? existing?.meaningNote,
+      meaningSynonyms: changes.meaningSynonyms ?? existing?.meaningSynonyms ?? [],
+    })
+
+    this.studyMaterials.set(subjectId, saved)
+    this.store?.saveStudyMaterials([saved])
+    return { meaningNote: saved.meaningNote, meaningSynonyms: saved.meaningSynonyms }
+  }
+
   /** Search / browse the cached catalogue (kanji, meanings, slug, level). */
   browse(options: { query?: string; level?: number; limit?: number } = {}): BrowseEntry[] {
     const query = (options.query ?? '').trim().toLowerCase()
