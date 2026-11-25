@@ -79,6 +79,35 @@ export interface AnswerResult {
   ranges: Array<{ location: number; length: number }>
 }
 
+export interface ReviewQuestion {
+  assignmentId: number
+  subjectId: number
+  taskType: 'meaning' | 'reading'
+  japanese: string
+  type: 'radical' | 'kanji' | 'vocabulary'
+  level: number
+  wrongSoFar: number
+}
+
+export interface ReviewState {
+  total: number
+  completed: number
+  remaining: number
+  finished: boolean
+  wrappingUp: boolean
+  question: ReviewQuestion | null
+}
+
+export interface ReviewSummary {
+  total: number
+  reviewed: number
+  remaining: number
+  tasksAnswered: number
+  tasksCorrect: number
+  accuracy: number
+  wrongCounts: Array<{ assignmentId: number; task: 'meaning' | 'reading'; count: number }>
+}
+
 export const api = {
   state: () => request<AppState>('/api/state'),
   login: (token: string) =>
@@ -101,4 +130,15 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ assignmentId }),
     }),
+  reviewStart: () => request<ReviewState>('/api/review/start', { method: 'POST' }),
+  reviewState: () => request<ReviewState>('/api/review/state'),
+  reviewAnswer: (answer: string) =>
+    request<{ state: ReviewState; result: AnswerResult; accepted: boolean; sendError?: string }>(
+      '/api/review/answer',
+      { method: 'POST', body: JSON.stringify({ answer }) },
+    ),
+  reviewUndo: () => request<ReviewState>('/api/review/undo', { method: 'POST' }),
+  reviewWrapUp: () => request<ReviewState>('/api/review/wrapup', { method: 'POST' }),
+  reviewSummary: () => request<ReviewSummary>('/api/review/summary'),
+  reviewEnd: () => request<{ ok: boolean }>('/api/review/end', { method: 'POST' }),
 }

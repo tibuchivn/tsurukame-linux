@@ -17,7 +17,7 @@ Kế hoạch đầy đủ: `../PORT-PLAN.md`. Nguồn gốc oracle: `ORACLE-READ
 | M1b | SQLite schema + migrations 9→14 (verbatim từ `LocalCachingClient.swift`) | ✅ |
 | M1c | API client (user/subjects/assignments/study materials, pagination, `updated_after`, typed errors) | ✅ 11 test (mock fetch) |
 | M2a | SRS stage model (9 stages, intervals, accelerated levels 1-2) + queue rules `readyFor*` + lesson ordering + progress POST/PUT + offline `pending_progress` queue | ✅ 47 test |
-| M2b | `ReviewSession` engine (interleaving, group meaning/reading, Anki mode, wrap-up) | chưa |
+| M2b | review session: engine (meaning→reading grouping, wrong answers re-queue, undo, wrap-up), POST /reviews per finished subject, summary screen | ✅ 11 test, chạy end-to-end trên browser |
 | M3 | lessons: queue → teach (mnemonic/readings/audio) → quiz meaning+reading (server-side grading, romaji→kana) → PUT start | ✅ 11 test, chạy end-to-end trên browser |
 | M4 | subject details | chưa |
 | M5 | offline sync + settings | chưa |

@@ -154,6 +154,44 @@ const server = createServer(async (req, res) => {
       return
     }
 
+    if (req.method === 'POST' && url.pathname === '/api/review/start') {
+      send(200, session.startReview())
+      return
+    }
+
+    if (req.method === 'GET' && url.pathname === '/api/review/state') {
+      send(200, session.reviewState())
+      return
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/review/answer') {
+      const body = await readJson(req)
+      const answer = typeof body.answer === 'string' ? body.answer : ''
+      send(200, session.reviewAnswer(answer))
+      return
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/review/undo') {
+      send(200, session.reviewUndo())
+      return
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/review/wrapup') {
+      send(200, session.reviewWrapUp())
+      return
+    }
+
+    if (req.method === 'GET' && url.pathname === '/api/review/summary') {
+      send(200, session.reviewSummary())
+      return
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/review/end') {
+      session.endReview()
+      send(200, { ok: true })
+      return
+    }
+
     if (!url.pathname.startsWith('/api')) {
       await serveStatic(url.pathname, res)
       return

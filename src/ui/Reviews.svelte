@@ -1,0 +1,270 @@
+<script lang="ts">
+  import { onMount } from 'svelte'
+
+  import { api, type AnswerResult, type ReviewState, type ReviewSummary } from './api'
+
+  export let onBack: () => void
+
+  let state: ReviewState | null = null
+  let summary: ReviewSummary | null = null
+  let answer = ''
+  let feedback = ''
+  let feedbackKind: 'ok' | 'bad' | '' = ''
+  let error = ''
+  let busy = false
+
+  onMount(start)
+
+  async function start(): Promise<void> {
+    busy = true
+    error = ''
+    try {
+      state = await api.reviewStart()
+      answer = ''
+    } catch (caught) {
+      error = caught instanceof Error ? caught.message : String(caught)
+    } finally {
+      busy = false
+    }
+  }
+
+  function describe(result: AnswerResult): string {
+    switch (result.result) {
+      case 'precise':
+        return 'Chính xác'
+      case 'imprecise':
+        return 'Gần đúng — tính là đúng'
+      case 'other_kanji_reading':
+        return 'Đó là reading của kanji, không phải của từ này'
+      case 'mismatching_okurigana':
+        return 'Sai okurigana'
+      case 'contains_invalid_characters':
+        return 'Có ký tự không hợp lệ'
+      case 'is_reading_but_want_meaning':
+        return 'Bạn gõ reading, câu hỏi cần nghĩa'
+      default:
+        return 'Chưa đúng'
+    }
+  }
+
+  async function submit(): Promise<void> {
+    if (answer.trim() === '') {
+      return
+    }
+    busy = true
+    error = ''
+    try {
+      const response = await api.reviewAnswer(answer)
+      feedback = describe(response.result)
+      feedbackKind = response.accepted ? 'ok' : 'bad'
+      state = response.state
+      if (response.sendError) {
+        error = `Không gửi được review lên WaniKani: ${response.sendError}`
+      }
+      if (response.accepted) {
+        answer = ''
+        // Wrong answers stay on screen so the user can read the correction.
+        feedback = ''
+        feedbackKind = ''
+      }
+      if (state.finished) {
+        summary = await api.reviewSummary()
+      }
+    } catch (caught) {
+      error = caught instanceof Error ? caught.message : String(caught)
+    } finally {
+      busy = false
+    }
+  }
+
+  async function undo(): Promise<void> {
+    busy = true
+    try {
+      state = await api.reviewUndo()
+      summary = null
+      feedback = ''
+      feedbackKind = ''
+      answer = ''
+    } catch (caught) {
+      error = caught instanceof Error ? caught.message : String(caught)
+    } finally {
+      busy = false
+    }
+  }
+
+  async function wrapUp(): Promise<void> {
+    busy = true
+    try {
+      state = await api.reviewWrapUp()
+      if (state.finished) {
+        summary = await api.reviewSummary()
+      }
+    } catch (caught) {
+      error = caught instanceof Error ? caught.message : String(caught)
+    } finally {
+      busy = false
+    }
+  }
+
+  async function quit(): Promise<void> {
+    try {
+      await api.reviewEnd()
+    } finally {
+      onBack()
+    }
+  }
+</script>
+
+<header>
+  <div>
+    <h1>Reviews</h1>
+    <p class="muted">
+      {#if state}
+        {state.completed}/{state.total} xong · còn {state.remaining}
+        {#if state.wrappingUp}· đang wrap up{/if}
+      {:else}
+        đang chuẩn bị…
+      {/if}
+    </p>
+  </div>
+  <div class="actions">
+    <button class="secondary" on:click={undo} disabled={busy}>Undo</button>
+    <button class="secondary" on:click={wrapUp} disabled={busy || state?.wrappingUp}>Wrap up</button>
+    <button class="secondary" on:click={quit}>Thoát</button>
+  </div>
+</header>
+
+{#if error}
+  <p class="error">{error}</p>
+{/if}
+
+{#if state?.total === 0}
+  <section class="card">
+    <p class="muted">Không có gì tới hạn để ôn.</p>
+    <button on:click={onBack}>Về dashboard</button>
+  </section>
+{:else if summary}
+  <section class="card">
+    <h2>Xong phiên ôn</h2>
+    <p>
+      Đã ôn <strong>{summary.reviewed}</strong>/{summary.total} mục · độ chính xác
+      <strong>{summary.accuracy}%</strong> ({summary.tasksCorrect}/{summary.tasksAnswered} câu)
+    </p>
+    {#if summary.wrongCounts.length > 0}
+      <h3>Sai</h3>
+      <ul class="wrongs">
+        {#each summary.wrongCounts as wrong}
+          <li>assignment {wrong.assignmentId} · {wrong.task} · {wrong.count} lần</li>
+        {/each}
+      </ul>
+    {/if}
+    <button on:click={onBack}>Về dashboard</button>
+  </section>
+{:else if state?.question}
+  <div class="progress">
+    <span style="width: {(state.completed / Math.max(1, state.total)) * 100}%"></span>
+  </div>
+
+  <section class="card quiz">
+    <p class="muted">
+      {state.question.taskType === 'meaning' ? 'Nghĩa của từ này là gì?' : 'Cách đọc của từ này?'}
+      {#if state.question.wrongSoFar > 0}
+        · đã sai {state.question.wrongSoFar} lần
+      {/if}
+    </p>
+    <p class="jp hero">{state.question.japanese}</p>
+    <p class="muted">{state.question.type} · L{state.question.level}</p>
+
+    <form on:submit|preventDefault={submit}>
+      <input
+        bind:value={answer}
+        placeholder={state.question.taskType === 'meaning' ? 'gõ nghĩa tiếng Anh' : 'gõ reading (kana hoặc romaji)'}
+        autocomplete="off"
+        autofocus
+      />
+      {#if feedback}
+        <p class={feedbackKind === 'ok' ? 'ok' : 'error'}>{feedback}</p>
+      {/if}
+      <button type="submit" disabled={busy || answer.trim() === ''}>Trả lời</button>
+    </form>
+  </section>
+{:else if state?.finished}
+  <section class="card">
+    <p class="muted">Phiên ôn đã kết thúc.</p>
+    <button on:click={onBack}>Về dashboard</button>
+  </section>
+{/if}
+
+<style>
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 1.5rem;
+  }
+
+  h3 {
+    margin: 1rem 0 0.35rem;
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+
+  .actions {
+    display: flex;
+    gap: 0.5rem;
+  }
+
+  .progress {
+    height: 6px;
+    border-radius: 999px;
+    background: var(--panel-2);
+    overflow: hidden;
+    margin-bottom: 0.85rem;
+  }
+
+  .progress span {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+    transition: width 0.2s ease;
+  }
+
+  .quiz {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .hero {
+    font-size: 4rem;
+    margin: 0.25rem 0;
+    line-height: 1.1;
+  }
+
+  .ok {
+    color: var(--ok);
+  }
+
+  form {
+    width: 100%;
+    margin-top: 0.75rem;
+  }
+
+  form button {
+    margin-top: 0.75rem;
+  }
+
+  .wrongs {
+    margin: 0;
+    padding-left: 1.1rem;
+    color: var(--muted);
+  }
+</style>

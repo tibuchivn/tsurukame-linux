@@ -6,6 +6,7 @@
   export let demo = false
   export let onLogout: () => Promise<void>
   export let onOpenLessons: () => void
+  export let onOpenReviews: () => void
 
   let dashboard: DashboardData | null = null
   let queue: QueueEntry[] = []
@@ -58,7 +59,7 @@
     <article class="card">
       <h2>{dashboard.reviewsAvailable}</h2>
       <p class="muted">reviews sẵn sàng</p>
-      <button on:click={() => loadQueue('reviews')}>Mở reviews</button>
+      <button on:click={onOpenReviews}>Mở reviews</button>
     </article>
     <article class="card">
       <h2>{dashboard.lessonsAvailable}</h2>

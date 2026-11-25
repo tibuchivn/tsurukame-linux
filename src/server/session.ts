@@ -5,6 +5,7 @@ import type { Assignment, ParsedSubject, StudyMaterial, User } from '../api/pars
 import type { AnswerResult, TaskType } from '../srs/types.js'
 import { checkAnswer, normalizedString } from '../srs/answerChecker.js'
 import { convertKanaText } from '../srs/kanaInput.js'
+import { ReviewEngine, type EngineItem, type ReviewSummary } from '../srs/reviewEngine.js'
 import type { QueueAssignment, QueueSettings } from '../srs/reviewItem.js'
 import {
   DEFAULT_QUEUE_SETTINGS,
@@ -38,6 +39,26 @@ export interface Dashboard {
   burnedCount: number
   stageCounts: Array<{ stage: number; name: string; count: number }>
   dueSubjects: QueueEntry[]
+}
+
+export interface ReviewQuestion {
+  assignmentId: number
+  subjectId: number
+  taskType: TaskType
+  japanese: string
+  type: 'radical' | 'kanji' | 'vocabulary'
+  level: number
+  /** How many times this exact task was already answered wrong. */
+  wrongSoFar: number
+}
+
+export interface ReviewState {
+  total: number
+  completed: number
+  remaining: number
+  finished: boolean
+  wrappingUp: boolean
+  question: ReviewQuestion | null
 }
 
 export class Session {
@@ -311,5 +332,134 @@ export class Session {
     }
     this.assignments.set(assignmentId, { ...assignment, startedAt: createdAt })
     return { startedAt: createdAt }
+  }
+
+  // MARK: - Review session
+
+  private reviewEngine?: ReviewEngine
+  private lastSendError?: string
+
+  /** Builds a review session from the due queue (meaning + reading per subject). */
+  startReview(): ReviewState {
+    const items: EngineItem[] = this.queue('reviews').map((entry) => ({
+      assignmentId: entry.assignmentId,
+      subjectId: entry.subjectId,
+      tasks: entry.primaryReading === undefined ? ['meaning'] : ['meaning', 'reading'],
+    }))
+
+    this.reviewEngine = new ReviewEngine(items, (item, wrongs) => {
+      void this.completeReviewItem(item, wrongs)
+    })
+    return this.reviewState()
+  }
+
+  /** Sends POST /reviews for a finished subject and drops it from the local queue. */
+  private async completeReviewItem(
+    item: EngineItem,
+    wrongs: { meaning: number; reading: number },
+  ): Promise<void> {
+    try {
+      if (this.client !== undefined) {
+        await this.client.sendProgress({
+          assignmentId: item.assignmentId,
+          isLesson: false,
+          meaningWrongCount: wrongs.meaning,
+          readingWrongCount: wrongs.reading,
+          createdAt: Math.trunc(Date.now() / 1000),
+        })
+      }
+      this.assignments.delete(item.assignmentId)
+      this.lastSendError = undefined
+    } catch (error) {
+      this.lastSendError = error instanceof Error ? error.message : String(error)
+    }
+  }
+
+  private requireEngine(): ReviewEngine {
+    if (this.reviewEngine === undefined) {
+      throw new Error('no review session started')
+    }
+    return this.reviewEngine
+  }
+
+  private question(): ReviewQuestion | null {
+    const task = this.requireEngine().current()
+    if (task === null) {
+      return null
+    }
+    const subject = this.subjects.get(task.item.subjectId)
+    if (subject === undefined) {
+      return null
+    }
+    const wrongs = this.requireEngine().wrongsFor(task.item.assignmentId)
+    return {
+      assignmentId: task.item.assignmentId,
+      subjectId: task.item.subjectId,
+      taskType: task.task,
+      japanese: subject.japanese,
+      type: subject.objectType === 'kana_vocabulary' ? 'vocabulary' : subject.objectType,
+      level: subject.level,
+      wrongSoFar: task.task === 'meaning' ? wrongs.meaning : wrongs.reading,
+    }
+  }
+
+  reviewState(): ReviewState {
+    const engine = this.requireEngine()
+    return {
+      total: engine.total,
+      completed: engine.completed,
+      remaining: engine.remaining,
+      finished: engine.isFinished,
+      wrappingUp: engine.isWrappingUp,
+      question: this.question(),
+    }
+  }
+
+  /**
+   * Grades one review answer and advances. Wrong answers re-queue the task, so the
+   * subject comes back before the session ends — same as the iOS session.
+   */
+  reviewAnswer(
+    rawAnswer: string,
+  ): { state: ReviewState; result: AnswerResult; accepted: boolean; sendError?: string } {
+    const engine = this.requireEngine()
+    const question = this.question()
+    if (question === null) {
+      return {
+        state: this.reviewState(),
+        result: { result: 'incorrect', ranges: [] },
+        accepted: false,
+        sendError: this.lastSendError,
+      }
+    }
+
+    const result = this.answer(question.subjectId, question.taskType, rawAnswer)
+    const accepted = result.result === 'precise' || result.result === 'imprecise'
+    engine.answer(accepted)
+
+    return {
+      state: this.reviewState(),
+      result,
+      accepted,
+      sendError: this.lastSendError,
+    }
+  }
+
+  reviewUndo(): ReviewState {
+    this.requireEngine().undo()
+    return this.reviewState()
+  }
+
+  reviewWrapUp(): ReviewState {
+    this.requireEngine().wrapUp()
+    return this.reviewState()
+  }
+
+  reviewSummary(): ReviewSummary {
+    return this.requireEngine().summary()
+  }
+
+  endReview(): void {
+    this.reviewEngine = undefined
   }
 }
