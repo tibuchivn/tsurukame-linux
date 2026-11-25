@@ -30,6 +30,7 @@ import { SrsStage, stageName } from '../srs/srsStage.js'
 import { DEMO_ASSIGNMENTS, DEMO_SUBJECTS, DEMO_USER } from './demoData.js'
 import { buildStats, type Stats } from './stats.js'
 import { logError, logInfo, logWarn } from '../log.js'
+import { clearToken, loadToken, saveToken } from './tokenStore.js'
 import { parseAssignment, parseSubject, parseUser } from '../api/parse.js'
 
 export interface QueueEntry {
@@ -252,10 +253,13 @@ export class Session {
       this.cachedUser = this.user
       this.store?.saveUser(this.user)
       this.offline = false
+      const storage = saveToken(token)
       logInfo('login: user fetched', {
         username: this.user.username,
         level: this.user.level,
         ms: Date.now() - loginStart,
+        // Never the token itself — only where it was written.
+        tokenStorage: storage ?? 'not stored',
       })
     } catch (error) {
       // Offline start: fall back to the cached account instead of forcing a login.
@@ -282,7 +286,41 @@ export class Session {
     }
   }
 
+  /**
+   * Logs in with the remembered token, if any. Called once at startup so opening the app
+   * does not require pasting the token again. A rejected (401) token is forgotten.
+   */
+  async restore(): Promise<boolean> {
+    if (this.demo) {
+      return false
+    }
+    const stored = loadToken()
+    if (stored === undefined) {
+      return false
+    }
+
+    try {
+      await this.login(stored.token)
+      logInfo('session restored from stored token', { storage: stored.storage })
+      return this.isLoggedIn
+    } catch (error) {
+      const status = (error as { status?: number }).status
+      logWarn('stored token was rejected', {
+        storage: stored.storage,
+        status: status ?? null,
+        error: error instanceof Error ? error.message : String(error),
+      })
+      if (status === 401) {
+        clearToken()
+      }
+      return false
+    }
+  }
+
   logout(): void {
+    if (!this.demo) {
+      clearToken()
+    }
     this.client = undefined
     this.user = undefined
     this.cachedUser = undefined

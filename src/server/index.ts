@@ -22,6 +22,11 @@ const dbPath = process.env.TSURUKAME_DB ?? defaultDbPath()
 mkdirSync(resolve(dbPath, '..'), { recursive: true })
 const session = new Session({ demo, dbPath })
 
+// Remember the token across launches: restore the session before the window asks.
+if (!demo) {
+  void session.restore()
+}
+
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
