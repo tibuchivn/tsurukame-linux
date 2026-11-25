@@ -15,7 +15,7 @@ Kế hoạch đầy đủ: `../PORT-PLAN.md`. Nguồn gốc oracle: `ORACLE-READ
 | M0 | scaffold + golden fixture harness | ✅ |
 | M1a | AnswerChecker + normalizedString + katakana/hiragana + kana input + Damerau-Levenshtein, khoá bằng 177 case sinh từ code Swift gốc | ✅ 178/178 test pass |
 | M1b | SQLite schema + migrations 9→14 (verbatim từ `LocalCachingClient.swift`) | ✅ |
-| M1c | API client (`/user`, `/subjects`, `/assignments`, pagination) | chưa |
+| M1c | API client (user/subjects/assignments/study materials, pagination, `updated_after`, typed errors) | ✅ 11 test (mock fetch) |
 | M2 | review session queue, POST /reviews, pending_progress retry | chưa |
 | M3 | lessons | chưa |
 | M4 | subject details | chưa |
