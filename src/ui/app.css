@@ -1,0 +1,73 @@
+:root {
+  color-scheme: dark;
+  --bg: #16181d;
+  --panel: #1e2128;
+  --panel-2: #262a33;
+  --text: #e8eaf0;
+  --muted: #9aa3b2;
+  --accent: #ff4b8b;
+  --ok: #35c07a;
+  --warn: #f0b429;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.jp {
+  font-family: 'Noto Serif JP', 'Sawarabi Mincho', serif;
+  font-feature-settings: 'palt' on;
+}
+
+button {
+  font: inherit;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  padding: 0.55rem 1rem;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+
+button.secondary {
+  background: var(--panel-2);
+  color: var(--text);
+  border-color: #343a46;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+input {
+  font: inherit;
+  padding: 0.6rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid #343a46;
+  background: #12141a;
+  color: var(--text);
+  width: 100%;
+}
+
+.card {
+  background: var(--panel);
+  border: 1px solid #262b35;
+  border-radius: 14px;
+  padding: 1rem 1.1rem;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.error {
+  color: #ff8080;
+}

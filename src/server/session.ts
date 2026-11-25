@@ -1,0 +1,209 @@
+// App session: holds the token, the cached catalogue and the derived queues.
+// This is the seam the UI talks to; a Tauri/Electron shell only has to host it.
+import { WaniKaniClient } from '../api/client.js'
+import type { Assignment, ParsedSubject, User } from '../api/parse.js'
+import type { QueueAssignment, QueueSettings } from '../srs/reviewItem.js'
+import {
+  DEFAULT_QUEUE_SETTINGS,
+  readyForBurnedReview,
+  readyForLessons,
+  readyForReview,
+  sortForLessons,
+} from '../srs/reviewItem.js'
+import { SrsStage, stageName } from '../srs/srsStage.js'
+import { DEMO_ASSIGNMENTS, DEMO_SUBJECTS, DEMO_USER } from './demoData.js'
+import { parseAssignment, parseSubject, parseUser } from '../api/parse.js'
+
+export interface QueueEntry {
+  assignmentId: number
+  subjectId: number
+  type: 'radical' | 'kanji' | 'vocabulary'
+  japanese: string
+  primaryMeaning: string
+  primaryReading?: string
+  srsStage: number
+  stageName: string
+  level: number
+  imageUrl?: string
+}
+
+export interface Dashboard {
+  username: string
+  level: number
+  reviewsAvailable: number
+  lessonsAvailable: number
+  burnedCount: number
+  stageCounts: Array<{ stage: number; name: string; count: number }>
+  dueSubjects: QueueEntry[]
+}
+
+export class Session {
+  private client?: WaniKaniClient
+  private user?: User
+  private subjects = new Map<number, ParsedSubject>()
+  private assignments = new Map<number, Assignment>()
+  private readonly demo: boolean
+  private readonly settings: QueueSettings
+  private lastSync?: string
+
+  constructor(options: { demo?: boolean; settings?: QueueSettings } = {}) {
+    this.demo = options.demo ?? false
+    this.settings = options.settings ?? DEFAULT_QUEUE_SETTINGS
+  }
+
+  get isLoggedIn(): boolean {
+    return this.user !== undefined
+  }
+
+  async login(token: string): Promise<void> {
+    if (this.demo) {
+      this.user = parseUser(DEMO_USER)
+      this.loadSubjects(DEMO_SUBJECTS.map(parseSubject))
+      for (const resource of DEMO_ASSIGNMENTS) {
+        const assignment = parseAssignment(resource)
+        if (assignment !== undefined) {
+          this.assignments.set(assignment.id, assignment)
+        }
+      }
+      this.lastSync = new Date().toISOString()
+      return
+    }
+
+    const client = new WaniKaniClient({ token })
+    this.user = await client.user()
+    this.client = client
+    await this.sync()
+  }
+
+  logout(): void {
+    this.client = undefined
+    this.user = undefined
+    this.subjects.clear()
+    this.assignments.clear()
+  }
+
+  private loadSubjects(subjects: ParsedSubject[]): void {
+    this.subjects.clear()
+    for (const subject of subjects) {
+      this.subjects.set(subject.id, subject)
+    }
+  }
+
+  /** Fills the local cache; `updatedAfter` is threaded through for incremental syncs. */
+  async sync(): Promise<{ subjects: number; assignments: number; updatedAt: string }> {
+    if (this.client === undefined) {
+      throw new Error('not logged in')
+    }
+    const subjectResult = await this.client.subjects()
+    this.loadSubjects(subjectResult.subjects)
+
+    const assignmentResult = await this.client.assignments()
+    this.assignments.clear()
+    for (const assignment of assignmentResult.assignments) {
+      this.assignments.set(assignment.id, assignment)
+    }
+    this.lastSync = new Date().toISOString()
+
+    return {
+      subjects: this.subjects.size,
+      assignments: this.assignments.size,
+      updatedAt: assignmentResult.updatedAt,
+    }
+  }
+
+  /** Assignment + cached subject, flattened for the SRS queue rules. */
+  private queueAssignments(): QueueAssignment[] {
+    const queueAssignments: QueueAssignment[] = []
+    for (const assignment of this.assignments.values()) {
+      const subject = this.subjects.get(assignment.subjectId)
+      if (subject === undefined) {
+        continue
+      }
+      queueAssignments.push({
+        id: assignment.id,
+        subjectId: assignment.subjectId,
+        subjectType: subject.objectType === 'kana_vocabulary' ? 'vocabulary' : subject.objectType,
+        srsStageNumber: assignment.srsStageNumber,
+        availableAt: assignment.availableAt,
+        startedAt: assignment.startedAt,
+        passedAt: assignment.passedAt,
+        burnedAt: assignment.burnedAt,
+        isKanaOnlyVocab: assignment.isKanaOnlyVocab,
+        level: subject.level,
+      })
+    }
+    return queueAssignments
+  }
+
+  private filterContext() {
+    return {
+      settings: this.settings,
+      hasUser: this.isLoggedIn,
+      isValidSubject: (subjectId: number) => this.subjects.has(subjectId),
+      now: () => Date.now() / 1000,
+    }
+  }
+
+  private toEntry(assignment: QueueAssignment): QueueEntry {
+    const subject = this.subjects.get(assignment.subjectId)!
+    const meanings = subject.meanings ?? []
+    const primaryMeaning =
+      meanings.find((meaning) => meaning.type === 'primary')?.meaning ?? meanings[0]?.meaning ?? ''
+    return {
+      assignmentId: assignment.id,
+      subjectId: assignment.subjectId,
+      type: assignment.subjectType,
+      japanese: subject.japanese === '' ? subject.slug.toUpperCase() : subject.japanese,
+      primaryMeaning,
+      primaryReading: subject.primaryReadings?.[0],
+      srsStage: assignment.srsStageNumber ?? SrsStage.unlocking,
+      stageName: stageName((assignment.srsStageNumber ?? SrsStage.unlocking) as SrsStage),
+      level: assignment.level,
+      imageUrl: subject.characterImageUrl,
+    }
+  }
+
+  dashboard(): Dashboard {
+    if (this.user === undefined) {
+      throw new Error('not logged in')
+    }
+
+    const context = this.filterContext()
+    const assignments = this.queueAssignments()
+    const reviews = readyForReview(assignments, context)
+    const lessons = readyForLessons(assignments, context)
+
+    const counts = new Map<number, number>()
+    for (const assignment of assignments) {
+      const stage = assignment.srsStageNumber
+      if (stage === undefined) {
+        continue
+      }
+      counts.set(stage, (counts.get(stage) ?? 0) + 1)
+    }
+    const stageCounts = [...counts.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([stage, count]) => ({ stage, name: stageName(stage as SrsStage), count }))
+
+    return {
+      username: this.user.username,
+      level: this.user.level,
+      reviewsAvailable: reviews.length,
+      lessonsAvailable: lessons.length,
+      burnedCount: readyForBurnedReview(assignments, context).length,
+      stageCounts,
+      dueSubjects: reviews.slice(0, 12).map((item) => this.toEntry(item.assignment)),
+    }
+  }
+
+  queue(kind: 'reviews' | 'lessons'): QueueEntry[] {
+    const context = this.filterContext()
+    const assignments = this.queueAssignments()
+    if (kind === 'lessons') {
+      return sortForLessons(readyForLessons(assignments, context), this.settings).map((item) =>
+        this.toEntry(item.assignment),
+      )
+    }
+    return readyForReview(assignments, context).map((item) => this.toEntry(item.assignment))
+  }
+}

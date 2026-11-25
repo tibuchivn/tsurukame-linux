@@ -1,0 +1,129 @@
+// Local sidecar: the UI's only backend. Hosts the session (token, cache, queues)
+// so the same code runs under Vite dev, Tauri or Electron.
+import { createServer } from 'node:http'
+import { readFile } from 'node:fs/promises'
+import { extname, join, normalize, resolve } from 'node:path'
+
+import { Session } from './session.js'
+
+const port = Number(process.env.PORT ?? 8787)
+const demo = process.argv.includes('--demo')
+const session = new Session({ demo })
+const uiRoot = resolve(process.env.UI_ROOT ?? 'dist/ui')
+
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.woff2': 'font/woff2',
+  '.json': 'application/json; charset=utf-8',
+}
+
+/** Serves the built SPA, falling back to index.html for client-side routes. */
+async function serveStatic(pathname: string, res: import('node:http').ServerResponse): Promise<void> {
+  const relative = normalize(pathname).replace(/^([/\\])+/, '')
+  const candidate = join(uiRoot, relative === '' ? 'index.html' : relative)
+  const safe = candidate.startsWith(uiRoot) ? candidate : join(uiRoot, 'index.html')
+
+  let body: Buffer
+  let file = safe
+  try {
+    body = await readFile(file)
+  } catch {
+    file = join(uiRoot, 'index.html')
+    body = await readFile(file)
+  }
+
+  res.writeHead(200, { 'Content-Type': MIME[extname(file)] ?? 'application/octet-stream' })
+  res.end(body)
+}
+
+interface JsonBody {
+  [key: string]: unknown
+}
+
+async function readJson(req: import('node:http').IncomingMessage): Promise<JsonBody> {
+  const chunks: Buffer[] = []
+  for await (const chunk of req) {
+    chunks.push(chunk as Buffer)
+  }
+  if (chunks.length === 0) {
+    return {}
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8')) as JsonBody
+  } catch {
+    throw new Error('invalid JSON body')
+  }
+}
+
+const server = createServer(async (req, res) => {
+  const url = new URL(req.url ?? '/', `http://127.0.0.1:${port}`)
+
+  const send = (status: number, body: unknown): void => {
+    const payload = JSON.stringify(body)
+    res.writeHead(status, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+    })
+    res.end(payload)
+  }
+
+  try {
+    if (req.method === 'GET' && url.pathname === '/api/state') {
+      send(200, { demo, loggedIn: session.isLoggedIn })
+      return
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/login') {
+      const body = await readJson(req)
+      const token = typeof body.token === 'string' ? body.token.trim() : ''
+      if (!demo && token === '') {
+        send(400, { error: 'Nhập API token của bạn' })
+        return
+      }
+      await session.login(demo ? 'demo' : token)
+      send(200, { ok: true, demo })
+      return
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/logout') {
+      session.logout()
+      send(200, { ok: true })
+      return
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/sync') {
+      const result = await session.sync()
+      send(200, result)
+      return
+    }
+
+    if (req.method === 'GET' && url.pathname === '/api/dashboard') {
+      send(200, session.dashboard())
+      return
+    }
+
+    if (req.method === 'GET' && url.pathname === '/api/queue') {
+      const kind = url.searchParams.get('kind') === 'lessons' ? 'lessons' : 'reviews'
+      send(200, { kind, items: session.queue(kind) })
+      return
+    }
+
+    if (!url.pathname.startsWith('/api')) {
+      await serveStatic(url.pathname, res)
+      return
+    }
+
+    send(404, { error: `no route for ${req.method} ${url.pathname}` })
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    const status = /401|Unauthorized|token/i.test(message) ? 401 : 500
+    send(status, { error: message })
+  }
+})
+
+server.listen(port, '127.0.0.1', () => {
+  console.log(`tsurukame sidecar listening on http://127.0.0.1:${port}${demo ? ' (demo data)' : ''}`)
+})

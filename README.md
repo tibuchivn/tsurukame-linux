@@ -21,7 +21,8 @@ Kế hoạch đầy đủ: `../PORT-PLAN.md`. Nguồn gốc oracle: `ORACLE-READ
 | M3 | lessons | chưa |
 | M4 | subject details | chưa |
 | M5 | offline sync + settings | chưa |
-| M6 | Tauri/Electron packaging | chưa |
+| M6a | Svelte UI (Login + Dashboard, SRS stage view, due list) + Node sidecar (session API, demo mode, static build) | ✅ chạy được, 5 test |
+| M6b | desktop shell (Tauri/Electron) + tray/notification + đóng gói .deb/AppImage | chưa |
 
 ## Layout
 
@@ -37,11 +38,25 @@ oracle/                    Swift package chạy code gốc trên Linux để sin
 ## Commands
 
 ```bash
-npm test          # vitest, chạy 178 test trên golden corpus
-npm run typecheck # tsc --noEmit
+# Chạy app (chế độ demo, dữ liệu mẫu, không gọi API)
+npm run build:ui && npm run build:server
+npm run server:demo        # mở http://127.0.0.1:8787
+
+# Chạy với tài khoản thật (dán API token ở màn Login)
+npm run server
+
+# Phát triển UI (HMR, proxy /api → sidecar ở :8787)
+npm run dev:ui             # http://127.0.0.1:5199
+
+# Kiểm tra
+npm test                   # vitest, 231 test
+npm run typecheck          # tsc --noEmit
 
 bash oracle/scripts/regen.sh   # sinh lại corpus (cần Swift toolchain Linux)
 ```
+
+Sidecar giữ session (token, catalogue, queue) và phục vụ luôn bản build UI, nên cùng một
+code chạy được dưới Vite dev, Tauri hay Electron — shell chỉ cần mở webview + gọi sidecar.
 
 Golden corpus (`oracle/fixtures/answer_checker.golden.jsonl`) được commit, nên CI chỉ
 cần Node — không cần Swift.
