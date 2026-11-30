@@ -1,0 +1,23 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          # Matches the dev environment: the app uses the built-in `node:sqlite`
+          # (Node 22.5+) and the golden fixtures are regenerated with 26.x.
+          node-version: '26'
+          cache: npm
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
