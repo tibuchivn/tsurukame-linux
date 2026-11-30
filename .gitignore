@@ -9,3 +9,9 @@ oracle/fixtures/gen.log
 oracle/fixtures/oracle.err
 *.log
 .DS_Store
+token
+*.db
+*.db-wal
+*.db-shm
+.tmp/
+.bench.*

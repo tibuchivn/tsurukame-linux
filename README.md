@@ -6,7 +6,38 @@ unofficial WaniKani iOS client — rewritten in TypeScript with a web UI.
 The original is UIKit-only (no SwiftUI, no macOS target), so this is a rewrite, not a
 build port: 168 Swift files / 33k LOC, of which 40 files (6.9k LOC) are UIKit.
 
-Kế hoạch đầy đủ: `../PORT-PLAN.md`. Nguồn gốc oracle: `ORACLE-README.md`, `NOTICE`.
+Unofficial Linux port of Tsurukame (the WaniKani iOS client), rewritten in TypeScript:
+Node sidecar for the logic (port of the Swift/ObjC core) + Svelte UI + Tauri 2 shell.
+No WaniKani content is bundled — you sign in with your own API token.
+
+Kế hoạch đầy đủ: [`PORT-PLAN.md`](PORT-PLAN.md). Nguồn gốc oracle: [`ORACLE-README.md`](ORACLE-README.md),
+[`NOTICE`](NOTICE). Giấy phép: [Apache-2.0](LICENSE) (kế thừa từ bản gốc của David Sansome).
+
+## Cài nhanh (Ubuntu/Pop!_OS, cần Node ≥ 22)
+
+```bash
+git clone <repo-url> && cd tsurukame-linux
+npm ci
+npm run build:ui && npm run build:server
+npx tauri build --bundles deb          # cần Rust + libwebkit2gtk-4.1-dev
+sudo dpkg -i src-tauri/target/release/bundle/deb/Tsurukame_0.1.0_amd64.deb
+tsurukame-linux                        # hoặc bấm icon "Tsurukame"
+```
+
+Lần đầu đăng nhập bằng API token (wanikani.com → Settings → API Tokens); token được lưu
+vào keyring (libsecret) nên các lần sau mở app là vào thẳng.
+
+## Tính năng
+
+- Reviews + lessons đầy đủ: chấm bài server-side (port `AnswerChecker`), undo, wrap-up,
+  gõ romaji tự chuyển kana, batch `reviewBatchSize`
+- Chi tiết subject: mnemonic có markup, audio, câu ví dụ (mờ đến khi bấm), thành phần,
+  ghi chú + synonym sửa được (PUT /study_materials)
+- Tìm & duyệt toàn bộ catalogue (kanji/nghĩa/reading/level), thống kê SRS, dự báo review
+  24h/7 ngày và dự báo level-up (quy tắc 90% kanji đạt Guru)
+- Offline: catalogue trong SQLite theo đúng schema của bản iOS, sync `updated_after`,
+  mở app không cần mạng, write queue tự flush khi có mạng lại
+- Giao diện Việt/Anh, settings 15 key, log tại `~/.local/share/tsurukame/log/server.log`
 
 ## Status
 
@@ -64,7 +95,7 @@ npm run server
 npm run dev:ui             # http://127.0.0.1:5199
 
 # Kiểm tra
-npm test                   # vitest, 231 test
+npm test                   # vitest, 350 test
 npm run typecheck          # tsc --noEmit
 
 bash oracle/scripts/regen.sh   # sinh lại corpus (cần Swift toolchain Linux)
@@ -123,3 +154,11 @@ cần Node — không cần Swift.
   (tolerance theo độ dài: ≤3 → 0, ≤5 → 1, ≤7 → 2, sau đó 2 + floor(len/7)).
 - Long-dash `ー` được xử lý riêng khi chuyển katakana → hiragana.
 - Vocab một kanji: đáp án là reading của kanji thành phần → `other_kanji_reading`.
+
+## Giấy phép và ghi công
+
+Code trong repo này là bản viết lại của [davidsansome/tsurukame](https://github.com/davidsansome/tsurukame)
+(Apache License 2.0). Các file port trực tiếp và corpus sinh từ code gốc được liệt kê trong
+[`NOTICE`](NOTICE); xem [`ORACLE-README.md`](ORACLE-README.md) để biết cách sinh lại.
+WaniKani là thương hiệu của Tofugu LLC; repo này không kèm nội dung, hình ảnh hay âm thanh
+của WaniKani — bạn dùng token của chính mình.
