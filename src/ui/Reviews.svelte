@@ -317,6 +317,15 @@
     }
   }
 
+  /** Enter is the same as pressing Next while the theory card is up. */
+  function onKeydown(event: KeyboardEvent): void {
+    if (!paused || busy || event.repeat || event.key !== 'Enter') {
+      return
+    }
+    event.preventDefault()
+    void next()
+  }
+
   async function quit(): Promise<void> {
     try {
       await api.reviewEnd()
@@ -325,6 +334,8 @@
     }
   }
 </script>
+
+<svelte:window on:keydown={onKeydown} />
 
 <header>
   <div>
@@ -410,7 +421,7 @@
     </p>
 
     {#if paused}
-      <p class="muted">{feedback || $t('reviews.nextHint')}</p>
+      <p class="muted">{feedback || $t('reviews.nextHint')} · {$t('reviews.nextEnter')}</p>
     {:else}
       <form on:submit|preventDefault={submit}>
         <input
