@@ -29,6 +29,10 @@ export interface ReviewState {
   wrappingUp: boolean
   /** "I was right" is available: the previous answer was a first-attempt wrong. */
   canOverride: boolean
+  /** Answers graded so far, how many were right, and the live percentage. */
+  answered: number
+  correct: number
+  accuracy: number
   question: ReviewQuestion | null
 }
 
@@ -88,6 +92,12 @@ export class ReviewFlow {
       finished: this.engine.isFinished,
       wrappingUp: this.engine.isWrappingUp,
       canOverride: this.engine.canOverride(),
+      answered: this.engine.answeredCount,
+      correct: this.engine.correctCount,
+      accuracy:
+        this.engine.answeredCount === 0
+          ? 100
+          : Math.trunc((this.engine.correctCount / this.engine.answeredCount) * 100),
       question: this.currentQuestion(),
     }
   }

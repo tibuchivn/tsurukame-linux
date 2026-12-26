@@ -1,7 +1,14 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
 
-  import { errorMessage, api, type AnswerResult, type ReviewState, type ReviewSummary } from './api'
+  import {
+    errorMessage,
+    api,
+    type AnswerResult,
+    type FormattedSegment,
+    type ReviewState,
+    type ReviewSummary,
+  } from './api'
   import { t, tt } from './i18n'
   import { applyKanaKeystroke } from './kanaTyping'
 
@@ -16,6 +23,15 @@
   let busy = false
   let showAccuracy = true
   let answerEl: HTMLInputElement | null = null
+
+  /** Theory card shown after a wrong answer: the right value + the mnemonic for it. */
+  interface Reveal {
+    taskType: 'meaning' | 'reading'
+    correct: string
+    mnemonic: FormattedSegment[]
+    hint?: string
+  }
+  let reveal: Reveal | null = null
 
   /**
    * Live romaji → kana, the way the iOS app behaves: only reading questions convert,
@@ -56,12 +72,36 @@
     await start()
   })
 
+  /** After a wrong answer, fetch the subject so the theory can be shown. */
+  async function buildReveal(subjectId: number, taskType: 'meaning' | 'reading'): Promise<Reveal | null> {
+    try {
+      const detail = await api.subject(subjectId)
+      if (taskType === 'meaning') {
+        return {
+          taskType,
+          correct: detail.meanings.join(', '),
+          mnemonic: detail.meaningMnemonic,
+          hint: detail.meaningHint,
+        }
+      }
+      return {
+        taskType,
+        correct: [...detail.primaryReadings, ...detail.alternateReadings].join(', '),
+        mnemonic: detail.readingMnemonic,
+        hint: detail.readingHint,
+      }
+    } catch {
+      return null
+    }
+  }
+
   async function start(): Promise<void> {
     busy = true
     error = ''
     try {
       state = await api.reviewStart()
       answer = ''
+      reveal = null
     } catch (caught) {
       error = errorMessage(caught)
     } finally {
@@ -98,6 +138,7 @@
       feedback = ''
       feedbackKind = ''
       answer = ''
+      reveal = null
     } catch (caught) {
       error = errorMessage(caught)
     } finally {
@@ -112,18 +153,24 @@
     busy = true
     error = ''
     try {
+      const asked = state?.question ?? null
       const response = await api.reviewAnswer(answer)
       feedback = describe(response.result)
       feedbackKind = response.accepted ? 'ok' : 'bad'
       state = response.state
+      // The box must be empty for the next question, right or wrong: a leftover answer
+      // looks like the app already filled it in.
+      answer = ''
       if (response.sendError) {
         error = tt('reviews.sendError', { error: response.sendError })
       }
       if (response.accepted) {
-        answer = ''
-        // Wrong answers stay on screen so the user can read the correction.
+        // Correct answers do not need the theory card any more.
         feedback = ''
         feedbackKind = ''
+        reveal = null
+      } else if (asked !== null) {
+        reveal = await buildReveal(asked.subjectId, asked.taskType)
       }
       if (state.finished) {
         summary = await api.reviewSummary()
@@ -143,6 +190,7 @@
       feedback = ''
       feedbackKind = ''
       answer = ''
+      reveal = null
     } catch (caught) {
       error = errorMessage(caught)
     } finally {
@@ -179,6 +227,13 @@
     <p class="muted">
       {#if state}
         {$t('reviews.progress', { done: state.completed, total: state.total, left: state.remaining })}
+        {#if state.answered !== undefined && state.answered > 0}
+          · {$t('reviews.liveAccuracy', {
+            correct: state.correct ?? 0,
+            answered: state.answered,
+            accuracy: state.accuracy ?? 100,
+          })}
+        {/if}
         {#if state.wrappingUp}· {$t('reviews.wrapUp')}{/if}
       {:else}
         {$t('reviews.preparing')}
@@ -261,6 +316,24 @@
       <button type="submit" disabled={busy || answer.trim() === ''}>{$t('reviews.answer')}</button>
     </form>
   </section>
+
+  {#if reveal}
+    <section class="card reveal">
+      <h3>{$t('reviews.correctAnswer')}</h3>
+      <p class="jp correct-answer">{reveal.correct}</p>
+      {#if reveal.mnemonic.length > 0}
+        <h3>{$t(reveal.taskType === 'meaning' ? 'detail.meaningMnemonic' : 'detail.readingMnemonic')}</h3>
+        <p class="mnemonic">
+          {#each reveal.mnemonic as segment}
+            <span class={segment.formats.join(' ')}>{segment.text}</span>
+          {/each}
+        </p>
+      {/if}
+      {#if reveal.hint}
+        <p class="muted">{reveal.hint}</p>
+      {/if}
+    </section>
+  {/if}
 {:else if state?.finished}
   <section class="card">
     <p class="muted">{$t('reviews.end')}</p>
@@ -333,6 +406,19 @@
 
   form button {
     margin-top: 0.75rem;
+  }
+
+  .reveal {
+    margin-top: 0.85rem;
+  }
+
+  .correct-answer {
+    font-size: 1.4rem;
+    margin: 0 0 0.25rem;
+  }
+
+  .mnemonic {
+    margin: 0 0 0.25rem;
   }
 
   .wrongs {

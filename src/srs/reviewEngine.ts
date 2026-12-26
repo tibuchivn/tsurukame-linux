@@ -107,6 +107,15 @@ export class ReviewEngine {
     return this.items.length - this.completedItems.size
   }
 
+  /** Tasks graded so far and how many of them were correct (live accuracy). */
+  get answeredCount(): number {
+    return this.tasksAnswered
+  }
+
+  get correctCount(): number {
+    return this.tasksCorrect
+  }
+
   get isWrappingUp(): boolean {
     return this.wrappingUp
   }

@@ -190,6 +190,9 @@ export interface ReviewState {
   finished: boolean
   wrappingUp: boolean
   canOverride?: boolean
+  answered?: number
+  correct?: number
+  accuracy?: number
   question: ReviewQuestion | null
 }
 

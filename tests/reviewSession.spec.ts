@@ -250,4 +250,17 @@ describe('Session.reviewOverride', () => {
     expect(response.overridden).toBe(false)
     expect(response.state.completed).toBe(0)
   })
+
+  it('reports live accuracy in the state', async () => {
+    const subject = await session()
+    subject.startReview()
+    expect(subject.reviewState()).toMatchObject({ answered: 0, correct: 0, accuracy: 100 })
+
+    subject.reviewAnswer('sun')
+    expect(subject.reviewState()).toMatchObject({ answered: 1, correct: 1, accuracy: 100 })
+
+    // The reading of 日 is にち; this one is wrong.
+    subject.reviewAnswer('nope')
+    expect(subject.reviewState()).toMatchObject({ answered: 2, correct: 1, accuracy: 50 })
+  })
 })
