@@ -32,6 +32,7 @@ import { DEMO_ASSIGNMENTS, DEMO_SUBJECTS, DEMO_USER } from './demoData.js'
 import { buildStats, type Stats } from './stats.js'
 import { ReviewFlow } from './reviewFlow.js'
 import { logError, logInfo, logWarn } from '../log.js'
+import { ensureHanViet, lookupHanViet } from './hanViet.js'
 import { clearToken, loadToken, saveToken } from './tokenStore.js'
 import { parseAssignment, parseSubject, parseUser, subjectTypeOf } from '../api/parse.js'
 
@@ -834,6 +835,40 @@ export class Session {
     return { startedAt: createdAt }
   }
 
+  // MARK: - Hán Việt
+
+  private hanVietChecked = false
+
+  /**
+   * Hán Việt for a catalogue word, read from the bundled dictionary (no network). The
+   * import runs on first use and keeps only the catalogue's words.
+   */
+  hanViet(word: string): { word: string; han: string; reading: string } | null {
+    const db = this.store?.db
+    if (db === undefined || word === '') {
+      return null
+    }
+    try {
+      if (!this.hanVietChecked) {
+        const words = [...this.subjects.values()].map((subject) => subject.japanese)
+        // Nothing to import before the catalogue is there (e.g. right after launch).
+        if (words.length > 0) {
+          const rows = ensureHanViet(db, words)
+          this.hanVietChecked = true
+          if (rows > 0) {
+            logInfo('hanviet imported', { rows })
+          }
+        }
+      }
+      const entry = lookupHanViet(db, word)
+      return entry === undefined ? null : { word, han: entry.han, reading: entry.reading }
+    } catch (error) {
+      this.hanVietChecked = true
+      logWarn('hanviet lookup failed', { error: error instanceof Error ? error.message : String(error) })
+      return null
+    }
+  }
+
   // MARK: - Review session
 
   private reviewFlow?: ReviewFlow
@@ -858,6 +893,7 @@ export class Session {
       subjectId: entry.subjectId,
       tasks: entry.primaryReading === undefined ? ['meaning'] : ['meaning', 'reading'],
       srsStage: entry.srsStage,
+      reading: entry.primaryReading,
     }))
 
     this.reviewFlow = new ReviewFlow({

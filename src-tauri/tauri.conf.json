@@ -5,7 +5,7 @@
   "identifier": "tools.tsurukame.linux",
   "build": {
     "beforeDevCommand": "npm run build:ui && npm run build:server",
-    "beforeBuildCommand": "npm run build:ui && npm run build:server",
+    "beforeBuildCommand": "npm run build:ui && npm run build:server && npm run build:hanviet",
     "frontendDist": "../dist/ui"
   },
   "app": {
@@ -35,7 +35,8 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "../dist/server.mjs": "server.mjs"
+      "../dist/server.mjs": "server.mjs",
+      "../dist/hanviet.tsv.gz": "hanviet.tsv.gz"
     }
   }
 }

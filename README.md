@@ -20,6 +20,7 @@ Kế hoạch đầy đủ: [`PORT-PLAN.md`](PORT-PLAN.md) (kèm mục 0: chỗ n
 git clone <repo-url> && cd tsurukame-linux
 npm ci
 npm run build:ui && npm run build:server
+npm run build:hanviet                  # tải 1 lần ~11 MB từ điển Mazii (cache ở ~/.cache/tsurukame)
 npx tauri build --bundles deb          # cần Rust + libwebkit2gtk-4.1-dev
 sudo dpkg -i src-tauri/target/release/bundle/deb/Tsurukame_0.1.0_amd64.deb
 tsurukame-linux                        # hoặc bấm icon "Tsurukame"
@@ -39,6 +40,9 @@ vào keyring (libsecret) nên các lần sau mở app là vào thẳng.
 - Offline: catalogue trong SQLite theo đúng schema của bản iOS, sync `updated_after`,
   mở app không cần mạng, write queue tự flush khi có mạng lại
 - Giao diện Việt/Anh, settings 15 key, log tại `~/.local/share/tsurukame/log/server.log`
+- Hán Việt offline: từ điển Mazii (bản Yomitan) build sẵn thành `dist/hanviet.tsv.gz` (~2,6 MB,
+  đóng gói cùng app); lúc chạy chỉ import các từ có trong catalogue (~7,4k dòng) vào `cache.db`.
+  Không gọi mạng khi làm bài. Cần `npm run build:hanviet` trước khi build .deb
 
 ## Status
 
@@ -96,7 +100,7 @@ npm run server
 npm run dev:ui             # http://127.0.0.1:5199
 
 # Kiểm tra
-npm test                   # vitest, 356 test
+npm test                   # vitest, 362 test
 npm run typecheck          # tsc --noEmit
 
 bash oracle/scripts/regen.sh   # sinh lại corpus (cần Swift toolchain Linux)

@@ -192,6 +192,13 @@ const server = createServer(async (req, res) => {
       return
     }
 
+    if (req.method === 'GET' && url.pathname === '/api/hanviet') {
+      const word = url.searchParams.get('word') ?? ''
+      const entry = session.hanViet(word)
+      send(200, { word, han: entry?.han ?? null, reading: entry?.reading ?? null })
+      return
+    }
+
     if (req.method === 'GET' && url.pathname === '/api/browse') {
       const levelParam = url.searchParams.get('level')
       const level = levelParam === null || levelParam === '' ? undefined : Number(levelParam)

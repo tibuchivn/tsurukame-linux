@@ -127,6 +127,13 @@ export function errorMessage(caught: unknown): string {
   return String(caught)
 }
 
+export interface HanViet {
+  word: string
+  han: string | null
+  reading: string | null
+}
+
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${apiBase}${path}`, {
     ...init,
@@ -182,6 +189,7 @@ export interface ReviewQuestion {
   level: number
   srsStage?: number
   stageName?: string
+  reading?: string
   wrongSoFar: number
 }
 
@@ -254,6 +262,7 @@ export interface FormattedSegment {
 
 export const api = {
   state: () => request<AppState>('/api/state'),
+  hanViet: (word: string) => request<HanViet>(`/api/hanviet?word=${encodeURIComponent(word)}`),
   login: (token: string) =>
     request<{ ok: boolean }>('/api/login', { method: 'POST', body: JSON.stringify({ token }) }),
   logout: () => request<{ ok: boolean }>('/api/logout', { method: 'POST' }),

@@ -6,11 +6,11 @@
 // Node's SQLite build has DQS disabled, so those are ported as '' here — same value,
 // stricter literal. Migration semantics are otherwise verbatim.
 //
-// Versions 9..14; a fresh database jumps to INITIAL_SCHEMA_VERSION first, exactly
+// Versions 9..15; a fresh database jumps to INITIAL_SCHEMA_VERSION first, exactly
 // like the original (`if currentVersion == 0 { currentVersion = kInitialSchemaVersion }`).
 
 export const INITIAL_SCHEMA_VERSION = 8
-export const SCHEMA_VERSION = 14
+export const SCHEMA_VERSION = 15
 
 /** Index i holds the migration that upgrades version INITIAL_SCHEMA_VERSION + 1 + i. */
 export const MIGRATIONS: readonly string[] = [
@@ -124,6 +124,18 @@ export const MIGRATIONS: readonly string[] = [
 
   // Version 14. New parts of speech: clear the sync marker so subjects re-download.
   "UPDATE sync SET subjects_updated_after = '';",
+  // Version 15 — local Hán Việt dictionary (Mazii data from the bundled resource).
+  `
+    CREATE TABLE hanviet (
+      word TEXT PRIMARY KEY,
+      reading TEXT,
+      han TEXT
+    ) WITHOUT ROWID;
+    CREATE TABLE hanviet_meta (
+      key TEXT PRIMARY KEY,
+      value TEXT
+    );
+  `,
 ]
 
 /** Logout: wipe every cached row but keep the schema. */

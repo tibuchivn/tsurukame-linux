@@ -11,6 +11,8 @@ export interface EngineItem {
   tasks: TaskType[]
   /** WaniKani `srs_stage` at the time the session started (for the SRS label). */
   srsStage?: number
+  /** Primary reading, for the "previous word" line under the next question. */
+  reading?: string
 }
 
 export interface EngineTask {

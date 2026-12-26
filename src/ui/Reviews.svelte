@@ -26,6 +26,7 @@
 
   /** Theory card shown after a wrong answer: the right value + the mnemonic for it. */
   interface Reveal {
+    subjectId: number
     taskType: 'meaning' | 'reading'
     correct: string
     mnemonic: FormattedSegment[]
@@ -39,6 +40,30 @@
    */
   let pending: ReviewState | null = null
   let paused = false
+
+  /** subjectId -> Hán Việt from the bundled dictionary (local lookup, no network). */
+  let hanviet: Record<number, { han: string | null; reading: string | null }> = {}
+
+  /** The word that was just answered correctly, shown under the next question. */
+  let lastWord: { japanese: string; reading: string | null; han: string | null } | null = null
+
+  async function preloadHan(subjectId: number, japanese: string): Promise<void> {
+    if (hanviet[subjectId] !== undefined) {
+      return
+    }
+    try {
+      const entry = await api.hanViet(japanese)
+      hanviet = { ...hanviet, [subjectId]: { han: entry.han, reading: entry.reading } }
+    } catch {
+      // No Hán Việt line is fine; the review itself must not care.
+    }
+  }
+
+  function preloadQuestion(next: ReviewState | null): void {
+    if (next?.question) {
+      void preloadHan(next.question.subjectId, next.question.japanese)
+    }
+  }
 
   /**
    * Live romaji → kana, the way the iOS app behaves: only reading questions convert,
@@ -85,6 +110,7 @@
       const detail = await api.subject(subjectId)
       if (taskType === 'meaning') {
         return {
+          subjectId,
           taskType,
           correct: detail.meanings.join(', '),
           mnemonic: detail.meaningMnemonic,
@@ -92,6 +118,7 @@
         }
       }
       return {
+        subjectId,
         taskType,
         correct: [...detail.primaryReadings, ...detail.alternateReadings].join(', '),
         mnemonic: detail.readingMnemonic,
@@ -111,6 +138,8 @@
       reveal = null
       pending = null
       paused = false
+      lastWord = null
+      preloadQuestion(state)
     } catch (caught) {
       error = errorMessage(caught)
     } finally {
@@ -150,6 +179,8 @@
       reveal = null
       pending = null
       paused = false
+      lastWord = null
+      preloadQuestion(state)
     } catch (caught) {
       error = errorMessage(caught)
     } finally {
@@ -166,6 +197,7 @@
     try {
       const asked = state?.question ?? null
       const response = await api.reviewAnswer(answer)
+      lastWord = null
       feedback = describe(response.result)
       feedbackKind = response.accepted ? 'ok' : 'bad'
       // The box must be empty for the next question, right or wrong: a leftover answer
@@ -182,12 +214,23 @@
         reveal = null
         pending = null
         paused = false
+        if (asked !== null) {
+          await preloadHan(asked.subjectId, asked.japanese)
+          const entry = hanviet[asked.subjectId]
+          lastWord = {
+            japanese: asked.japanese,
+            reading: asked.reading ?? entry?.reading ?? null,
+            han: entry?.han ?? null,
+          }
+        }
+        preloadQuestion(state)
       } else {
         // Hold the next question back until the user has read the card and pressed Next.
         pending = response.state
         paused = true
         state = asked === null ? response.state : { ...response.state, question: asked }
         if (asked !== null) {
+          await preloadHan(asked.subjectId, asked.japanese)
           reveal = await buildReveal(asked.subjectId, asked.taskType)
         }
       }
@@ -214,6 +257,7 @@
       reveal = null
       feedback = ''
       feedbackKind = ''
+      preloadQuestion(state)
       if (state.finished) {
         summary = await api.reviewSummary()
       }
@@ -235,6 +279,8 @@
       reveal = null
       pending = null
       paused = false
+      lastWord = null
+      preloadQuestion(state)
     } catch (caught) {
       error = errorMessage(caught)
     } finally {
@@ -369,8 +415,19 @@
     {/if}
   </section>
 
+  {#if lastWord && !paused}
+    <p class="muted last-word">
+      <span class="jp">{lastWord.japanese}</span>
+      {#if lastWord.reading} · <span class="jp">{lastWord.reading}</span>{/if}
+      {#if lastWord.han} · <span class="han">{lastWord.han}</span>{/if}
+    </p>
+  {/if}
+
   {#if reveal}
     <section class="card reveal">
+      {#if hanviet[reveal.subjectId]?.han}
+        <p class="han-big">{hanviet[reveal.subjectId].han}</p>
+      {/if}
       <h3>{$t('reviews.correctAnswer')}</h3>
       <p class="jp correct-answer">{reveal.correct}</p>
       {#if reveal.mnemonic.length > 0}
@@ -485,6 +542,23 @@
 
   .reveal {
     margin-top: 0.85rem;
+  }
+
+  .han-big {
+    margin: 0 0 0.35rem;
+    font-size: 1.6rem;
+    letter-spacing: 0.08em;
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .han {
+    letter-spacing: 0.06em;
+    color: var(--text);
+  }
+
+  .last-word {
+    margin: 0.6rem 0 0;
   }
 
   .correct-answer {

@@ -1,5 +1,5 @@
 // Schema parity tests: the SQL is copied from LocalCachingClient.swift, so these
-// assert the shape the ported queries will rely on (13 tables, 5 indexes, the
+// assert the shape the ported queries will rely on (15 tables, 5 indexes, the
 // two later ALTERs, and the v13 de-duplication behaviour).
 import { describe, expect, it } from 'vitest'
 
@@ -46,6 +46,8 @@ describe('local cache schema', () => {
       'assignments',
       'audio_urls',
       'error_log',
+      'hanviet',
+      'hanviet_meta',
       'level_progressions',
       'pending_progress',
       'pending_study_materials',
@@ -82,7 +84,7 @@ describe('local cache schema', () => {
   it('starts a fresh database at the squashed version and reaches SCHEMA_VERSION', () => {
     const db = new DatabaseSync(':memory:')
     expect(migrate(db, 0)).toBe(SCHEMA_VERSION)
-    expect(SCHEMA_VERSION).toBe(14)
+    expect(SCHEMA_VERSION).toBe(15)
     expect(INITIAL_SCHEMA_VERSION).toBe(8)
     // Idempotent: re-running from the current version changes nothing.
     expect(migrate(db, SCHEMA_VERSION)).toBe(SCHEMA_VERSION)

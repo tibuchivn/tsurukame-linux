@@ -9,6 +9,7 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "build:server": "esbuild src/server/index.ts --bundle --platform=node --format=esm --outfile=dist/server.mjs",
+    "build:hanviet": "node scripts/build-hanviet.mjs",
     "server": "node dist/server.mjs",
     "server:demo": "node dist/server.mjs --demo",
     "dev:ui": "vite",
