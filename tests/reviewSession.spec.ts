@@ -150,3 +150,104 @@ describe('Session review flow (demo data)', () => {
     expect(wrapped.wrappingUp).toBe(true)
   })
 })
+
+describe('ReviewEngine override ("I was right")', () => {
+  function single(): EngineItem[] {
+    return [{ assignmentId: 7, subjectId: 440, tasks: ['meaning', 'reading'] }]
+  }
+
+  it('turns a first-attempt wrong answer into a correct one', () => {
+    const engine = new ReviewEngine(single())
+    engine.answer(true) // meaning correct
+    expect(engine.canOverride()).toBe(false)
+
+    engine.answer(false) // reading wrong for the first time
+    expect(engine.canOverride()).toBe(true)
+    expect(engine.wrongsFor(7).reading).toBe(1)
+
+    const completed = engine.override()
+    expect(completed).toMatchObject({ assignmentId: 7 })
+    expect(engine.wrongsFor(7)).toEqual({ meaning: 0, reading: 0 })
+    expect(engine.completed).toBe(1)
+    expect(engine.canOverride()).toBe(false)
+    // Two tasks were asked (meaning, then the wrong reading); the override made both
+    // count as correct without asking anything again.
+    expect(engine.summary().tasksAnswered).toBe(2)
+    expect(engine.summary().tasksCorrect).toBe(2)
+  })
+
+  it('refuses to override a second wrong or a correct answer', () => {
+    const engine = new ReviewEngine([{ assignmentId: 9, subjectId: 1, tasks: ['meaning'] }])
+    engine.answer(false)
+    expect(engine.canOverride()).toBe(true)
+    // Answering wrong again (the re-queued task comes back as the only task) must not
+    // leave the override available: it is no longer the first attempt.
+    engine.answer(false)
+    expect(engine.canOverride()).toBe(false)
+    expect(engine.override()).toBeUndefined()
+    expect(engine.wrongsFor(9).meaning).toBe(2)
+  })
+
+  it('is not available before any answer, or right after a correct one', () => {
+    const engine = new ReviewEngine(single())
+    expect(engine.canOverride()).toBe(false)
+    engine.answer(true)
+    expect(engine.canOverride()).toBe(false)
+  })
+
+  it('can be undone like any other answer', () => {
+    const engine = new ReviewEngine([{ assignmentId: 3, subjectId: 1, tasks: ['meaning'] }])
+    engine.answer(false)
+    engine.override()
+    expect(engine.isFinished).toBe(true)
+
+    const restored = engine.undo()
+    expect(restored).toMatchObject({ item: { assignmentId: 3 }, task: 'meaning' })
+    expect(engine.completed).toBe(0)
+  })
+})
+
+describe('Session.reviewOverride', () => {
+  async function session(): Promise<Session> {
+    const instance = new Session({ demo: true })
+    await instance.login('demo')
+    return instance
+  }
+
+  it('reports canOverride and completes the subject on override', async () => {
+    const subject = await session()
+    const question = subject.startReview().question!
+    expect(question.taskType).toBe('meaning')
+    expect(subject.reviewState().canOverride).toBe(false)
+
+    // 日 is "Sun": a wrong answer marks it wrong on the first attempt.
+    const wrong = subject.reviewAnswer('definitely not it')
+    expect(wrong.accepted).toBe(false)
+    expect(wrong.state.canOverride).toBe(true)
+
+    const overridden = subject.reviewOverride()
+    expect(overridden.overridden).toBe(true)
+    expect(overridden.state.canOverride).toBe(false)
+    // 日 still has its reading task, so the subject is not finished yet.
+    expect(overridden.state.completed).toBe(0)
+    expect(overridden.state.question?.taskType).toBe('reading')
+
+    // Finishing the reading completes the subject.
+    const reading = subject.reviewAnswer('nichi')
+    expect(reading.accepted).toBe(true)
+    expect(reading.state.completed).toBe(1)
+
+    // The overridden meaning counts as correct; nothing is left in the wrong list.
+    const summary = subject.reviewSummary()
+    expect(summary.wrongCounts).toEqual([])
+    expect(summary.tasksCorrect).toBeGreaterThanOrEqual(2)
+  })
+
+  it('does nothing when there is nothing to override', async () => {
+    const subject = await session()
+    subject.startReview()
+    const response = subject.reviewOverride()
+    expect(response.overridden).toBe(false)
+    expect(response.state.completed).toBe(0)
+  })
+})

@@ -252,6 +252,11 @@ const server = createServer(async (req, res) => {
       return
     }
 
+    if (req.method === 'POST' && url.pathname === '/api/review/override') {
+      send(200, session.reviewOverride())
+      return
+    }
+
     if (req.method === 'POST' && url.pathname === '/api/review/undo') {
       send(200, session.reviewUndo())
       return

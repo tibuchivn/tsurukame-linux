@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
 
-  import { api, type AppSettings } from './api'
+  import { errorMessage, api, type AppSettings } from './api'
   import { isLocale, setLocale, t, tt } from './i18n'
 
   export let onBack: () => void
@@ -14,7 +14,7 @@
     try {
       settings = await api.settings()
     } catch (caught) {
-      error = caught instanceof Error ? caught.message : String(caught)
+      error = errorMessage(caught)
     }
   })
 
@@ -30,7 +30,7 @@
       saved = tt('common.saved')
       setTimeout(() => (saved = ''), 1200)
     } catch (caught) {
-      error = caught instanceof Error ? caught.message : String(caught)
+      error = errorMessage(caught)
     }
   }
 

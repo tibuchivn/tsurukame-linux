@@ -45,6 +45,8 @@ export class ReviewEngine {
   private wrappedItemIndex: number | null = null
   private tasksAnswered = 0
   private tasksCorrect = 0
+  /** iOS `lastMarkAnswerWasFirstTime`: only a first-attempt wrong answer can be overridden. */
+  private lastAnswerWasFirstTry = false
   private readonly onItemComplete: (
     item: EngineItem,
     wrongs: { meaning: number; reading: number },
@@ -143,6 +145,7 @@ export class ReviewEngine {
 
     this.tasksAnswered += 1
     const entry: HistoryEntry = { task, correct }
+    this.lastAnswerWasFirstTry = !this.wrongs.has(this.taskKey(task))
 
     if (!correct) {
       const key = this.taskKey(task)
@@ -219,6 +222,52 @@ export class ReviewEngine {
     }
     this.currentTask = entry.task
     return entry.task
+  }
+
+  /**
+   * True when the previous answer can still be overridden ("I was right" in the iOS
+   * app): it was wrong and it was the task's first attempt.
+   */
+  canOverride(): boolean {
+    const last = this.history[this.history.length - 1]
+    return last !== undefined && !last.correct && this.lastAnswerWasFirstTry
+  }
+
+  /**
+   * iOS `OverrideAnswerCorrect`: the user says the grader was wrong. The previous wrong
+   * answer becomes correct — its wrong count is removed, the task is done, and the item
+   * completes if that was its last task. `tasksAnswered` stays as it was (the wrong
+   * answer was counted), and `tasksCorrect` grows, exactly like the original.
+   * Returns the item when the override completes it.
+   */
+  override(): EngineItem | undefined {
+    if (!this.canOverride()) {
+      return undefined
+    }
+    const entry = this.history[this.history.length - 1]!
+    const key = this.taskKey(entry.task)
+
+    this.wrongs.delete(key)
+    this.tasksCorrect += 1
+    this.doneTasks.add(key)
+    this.queue = this.queue.filter((task) => this.taskKey(task) !== key)
+    entry.correct = true
+    this.lastAnswerWasFirstTry = false
+
+    // A single-task subject re-shows the same task after a wrong answer, so the override
+    // leaves it staring at a finished task unless we move on.
+    if (this.currentTask !== null && this.taskKey(this.currentTask) === key) {
+      this.advance()
+    }
+
+    let completed: EngineItem | undefined
+    if (this.itemComplete(entry.task.item) && !this.completedItems.has(entry.task.itemIndex)) {
+      this.completedItems.add(entry.task.itemIndex)
+      entry.completedItemIndex = entry.task.itemIndex
+      completed = entry.task.item
+      void this.onItemComplete(entry.task.item, this.wrongsFor(entry.task.item.assignmentId))
+    }
+    return completed
   }
 
   /** Stop introducing new subjects; finish the subject currently being asked. */

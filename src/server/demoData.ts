@@ -6,7 +6,8 @@ import type {
   UserWire,
 } from '../api/types.js'
 
-const updated = '2026-11-20T00:00:00.000000Z'
+/** `data_updated_at` of the demo catalogue pages. */
+const CATALOG_UPDATED_AT = '2026-11-20T00:00:00.000000Z'
 
 function subject(
   id: number,
@@ -17,7 +18,7 @@ function subject(
     id,
     object,
     url: `https://api.wanikani.com/v2/subjects/${id}`,
-    data_updated_at: updated,
+    data_updated_at: CATALOG_UPDATED_AT,
     data: {
       characters: null,
       created_at: '2012-02-27T19:55:19.000000Z',
@@ -120,7 +121,7 @@ function assignment(
     id,
     object: 'assignment',
     url: `https://api.wanikani.com/v2/assignments/${id}`,
-    data_updated_at: updated,
+    data_updated_at: CATALOG_UPDATED_AT,
     data: {
       subject_id: subjectId,
       subject_type: subjectType,
@@ -136,19 +137,30 @@ function assignment(
   }
 }
 
-const pastDue = '2026-11-01T00:00:00.000000Z'
-const soon = '2026-12-01T00:00:00.000000Z'
+/**
+ * Demo timestamps are relative to "now": with fixed dates the demo queue silently
+ * changes as the calendar moves (a January `available_at` turns from upcoming to overdue
+ * and tests that pin the due count start failing).
+ */
+const DAY_SECONDS = 86_400
+const isoFromNow = (offsetSeconds: number): string =>
+  new Date((Math.floor(Date.now() / 1000) + offsetSeconds) * 1000).toISOString()
+
+/** Already overdue, so the demo queue has reviews due now. */
+const OVERDUE_AT = isoFromNow(-7 * DAY_SECONDS)
+/** Due later, so the forecast chart has a second bar. */
+const UPCOMING_AT = isoFromNow(5 * DAY_SECONDS)
 
 export const DEMO_ASSIGNMENTS: AssignmentResource[] = [
-  assignment(1, 440, 'kanji', 7, { passed_at: '2026-03-01T00:00:00.000000Z', available_at: pastDue }),
-  assignment(2, 2460, 'kanji', 5, { passed_at: '2026-04-01T00:00:00.000000Z', available_at: pastDue }),
-  assignment(3, 2467, 'vocabulary', 3, { available_at: pastDue }),
-  assignment(4, 4400, 'vocabulary', 1, { available_at: pastDue }),
-  assignment(5, 100, 'radical', 4, { available_at: soon }),
+  assignment(1, 440, 'kanji', 7, { passed_at: '2026-03-01T00:00:00.000000Z', available_at: OVERDUE_AT }),
+  assignment(2, 2460, 'kanji', 5, { passed_at: '2026-04-01T00:00:00.000000Z', available_at: OVERDUE_AT }),
+  assignment(3, 2467, 'vocabulary', 3, { available_at: OVERDUE_AT }),
+  assignment(4, 4400, 'vocabulary', 1, { available_at: OVERDUE_AT }),
+  assignment(5, 100, 'radical', 4, { available_at: UPCOMING_AT }),
   assignment(6, 9000, 'vocabulary', 9, {
     passed_at: '2026-05-01T00:00:00.000000Z',
     burned_at: '2026-09-01T00:00:00.000000Z',
-    available_at: pastDue,
+    available_at: OVERDUE_AT,
   }),
   // Lesson-ready: unlocked but never started.
   assignment(7, 2460, 'kanji', 0, { started_at: null, available_at: null }),

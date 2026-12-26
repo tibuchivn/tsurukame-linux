@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
 
-  import { api, type Stats } from './api'
+  import { errorMessage, api, type Stats } from './api'
   import { localeTag, t } from './i18n'
 
   export let onBack: () => void
@@ -13,27 +13,20 @@
     try {
       stats = await api.stats()
     } catch (caught) {
-      error = caught instanceof Error ? caught.message : String(caught)
+      error = errorMessage(caught)
     }
   })
 
-  function dayLabel(epochSeconds: number): string {
-    return new Date(epochSeconds * 1000).toLocaleDateString($localeTag, {
-      weekday: 'short',
-      day: '2-digit',
-      month: '2-digit',
-    })
-  }
-
-  function hourLabel(epochSeconds: number): string {
-    return new Date(epochSeconds * 1000).toLocaleTimeString($localeTag, {
-      hour: '2-digit',
-      minute: '2-digit',
-    })
-  }
-
-  function fullDate(epochSeconds: number): string {
-    return new Date(epochSeconds * 1000).toLocaleString($localeTag, {
+  /** Same locale-aware formatting for every timestamp on the page. */
+  function formatWhen(epochSeconds: number, kind: 'date' | 'time' | 'full'): string {
+    const date = new Date(epochSeconds * 1000)
+    if (kind === 'date') {
+      return date.toLocaleDateString($localeTag, { weekday: 'short', day: '2-digit', month: '2-digit' })
+    }
+    if (kind === 'time') {
+      return date.toLocaleTimeString($localeTag, { hour: '2-digit', minute: '2-digit' })
+    }
+    return date.toLocaleString($localeTag, {
       weekday: 'long',
       day: '2-digit',
       month: '2-digit',
@@ -68,7 +61,7 @@
     <p class="muted">
       {$t('stats.updated', {
         level: stats?.level ?? '—',
-        time: stats ? hourLabel(stats.generatedAt) : '…',
+        time: stats ? formatWhen(stats.generatedAt, 'time') : '…',
       })}
     </p>
   </div>
@@ -126,7 +119,7 @@
       <p class="ok">{$t('stats.ready')}</p>
     {:else if stats.levelForecast.totalKanji > 0 && stats.levelForecast.projectedAt !== undefined}
       <p>
-        {$t('stats.projected')} <strong>{fullDate(stats.levelForecast.projectedAt)}</strong>
+        {$t('stats.projected')} <strong>{formatWhen(stats.levelForecast.projectedAt, 'full')}</strong>
         <span class="muted">· {$t('stats.remaining', { count: stats.levelForecast.remainingKanji })}</span>
       </p>
     {:else if stats.levelForecast.totalKanji > 0}
@@ -168,14 +161,14 @@
     <h3>{$t('stats.hourly')}</h3>
     <div class="chart">
       {#each stats.hourly as bucket, index}
-        <div class="column" title={`${hourLabel(bucket.start)} · ${bucket.count} mục`}>
+        <div class="column" title={`${formatWhen(bucket.start, 'time')} · ${bucket.count} mục`}>
           <span class="value">{bucket.count > 0 ? bucket.count : ''}</span>
           <span
             class="column-fill"
             style={`height: ${barHeight(bucket.count, maxCount(stats.hourly))}`}
           ></span>
           {#if index % 6 === 0}
-            <span class="tick">{hourLabel(bucket.start)}</span>
+            <span class="tick">{formatWhen(bucket.start, 'time')}</span>
           {/if}
         </div>
       {/each}
@@ -186,13 +179,13 @@
     <h3>{$t('stats.daily')}</h3>
     <div class="chart">
       {#each stats.daily as bucket}
-        <div class="column wide" title={`${dayLabel(bucket.start)} · ${bucket.count} mục`}>
+        <div class="column wide" title={`${formatWhen(bucket.start, 'date')} · ${bucket.count} mục`}>
           <span class="value">{bucket.count > 0 ? bucket.count : ''}</span>
           <span
             class="column-fill"
             style={`height: ${barHeight(bucket.count, maxCount(stats.daily))}`}
           ></span>
-          <span class="tick">{dayLabel(bucket.start)}</span>
+          <span class="tick">{formatWhen(bucket.start, 'date')}</span>
         </div>
       {/each}
     </div>

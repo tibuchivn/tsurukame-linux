@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api } from './api'
+  import { errorMessage, api } from './api'
 import { t } from './i18n'
 
   export let demo = false
@@ -47,7 +47,7 @@ import { t } from './i18n'
       await api.login(token)
       onLoggedIn()
     } catch (caught) {
-      error = caught instanceof Error ? caught.message : String(caught)
+      error = errorMessage(caught)
     } finally {
       clearInterval(poll)
       syncText = ''

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
 
-  import { api, type BrowseEntry } from './api'
+  import { errorMessage, api, type BrowseEntry } from './api'
   import { t } from './i18n'
 
   export let onBack: () => void
@@ -24,7 +24,7 @@
       const result = await api.browse(query, Number.isInteger(parsedLevel) ? parsedLevel : undefined)
       items = result.items
     } catch (caught) {
-      error = caught instanceof Error ? caught.message : String(caught)
+      error = errorMessage(caught)
     } finally {
       busy = false
     }

@@ -3,6 +3,24 @@
 Nguồn: https://github.com/davidsansome/tsurukame (Apache-2.0), clone tại `~/port/tsurukame`
 (commit 8102430, 2026-11-16). Tài liệu này chốt phạm vi, kiến trúc và thứ tự làm.
 
+## 0. Trạng thái thực tế (cập nhật sau khi làm) — đọc trước khi đọc phần dưới
+
+Phần 1–8 là kế hoạch ban đầu; những chỗ đã khác thì ghi ở đây (xem thêm README).
+
+| Kế hoạch | Thực tế |
+|---|---|
+| `better-sqlite3` | `node:sqlite` có sẵn của Node (≥ 22.5; dev 26.12.1) — `src/db/sqlite.ts` |
+| `db/schema.sql`, `models/` | `src/db/migrations.ts` (port verbatim từ `LocalCachingClient.swift`), types ở `src/api/parse.ts` + `types.ts` |
+| Svelte 5 | Svelte 4 (`svelte ^4.2.20`, `@sveltejs/vite-plugin-svelte ^3`) |
+| `srs/session.ts`, `schedule.ts` | `src/srs/reviewEngine.ts` (thuần, không IO) + `src/srs/{srsStage,reviewItem,answerChecker,kanaInput,markup}.ts` |
+| Shell chỉ spawn Swift ở hướng 1 | Shell Tauri 2 spawn **Node sidecar** (`dist/server.mjs`), HTTP loopback `127.0.0.1:8787`; UI gọi API đó |
+| Cần CI `cargo tauri build` | CI hiện chỉ chạy `npm run typecheck` + `npm test` (Node 26) |
+| Settings 36 key vào bảng | File JSON `~/.config/tsurukame/settings.json` (16 key hành vi); Anki mode cố ý bỏ |
+| — | Thêm ngoài kế hoạch: màn Thống kê (dự báo review + level-up, `src/server/stats.ts`), i18n vi/en (`src/ui/i18n.ts`), gõ romaji→kana (`src/ui/kanaTyping.ts`), lưu token bằng keyring (`src/server/tokenStore.ts`), demo mode, log `~/.local/share/tsurukame/log/server.log`, `#7` mục này |
+
+Yêu cầu runtime: **Node ≥ 22.5** trên PATH (sidecar là Node; shell tìm `node` theo PATH →
+`/usr/bin/node` → `~/.hermes/tools/node-*/bin/node`, override bằng `TSURUKAME_NODE`).
+
 ## 1. Hiện trạng repo (số liệu thật)
 
 | Hạng mục | Số liệu |
@@ -58,7 +76,7 @@ src/
   assets/     fonts/, svg/ (copy từ ios/Resources, giữ NOTICE)
 ```
 Tauri 2 shell: tray icon, notification (libnotify qua plugin), autostart, đóng gói .deb/AppImage.
-Storage: `better-sqlite3` (hoặc SQLite qua plugin Tauri) với đúng schema mục 3.
+Storage: `node:sqlite` (built-in Node ≥ 22.5) với đúng schema mục 3 — xem mục 0.
 Audio: tải từ CDN WaniKani (URL trong `audio_urls`), cache local; player dùng `<audio>`.
 
 ## 6. Thứ tự thực hiện (mỗi mốc là demo được)

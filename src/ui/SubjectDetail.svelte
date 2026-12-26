@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
 
-  import { api, type FormattedSegment, type SubjectDetail } from './api'
+  import { errorMessage, api, type FormattedSegment, type SubjectDetail } from './api'
   import { locale, t, tt } from './i18n'
 
   export let subjectId: number
@@ -57,7 +57,7 @@
         }
       }
     } catch (caught) {
-      noteStatus = caught instanceof Error ? caught.message : String(caught)
+      noteStatus = errorMessage(caught)
     } finally {
       savingNote = false
     }
@@ -69,7 +69,7 @@
       noteDraft = detail.studyMaterials?.meaningNote ?? ''
       synonymsDraft = (detail.studyMaterials?.meaningSynonyms ?? []).join(', ')
     } catch (caught) {
-      error = caught instanceof Error ? caught.message : String(caught)
+      error = errorMessage(caught)
     }
   }
 

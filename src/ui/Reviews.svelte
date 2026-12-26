@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
 
-  import { api, type AnswerResult, type ReviewState, type ReviewSummary } from './api'
+  import { errorMessage, api, type AnswerResult, type ReviewState, type ReviewSummary } from './api'
   import { t, tt } from './i18n'
   import { applyKanaKeystroke } from './kanaTyping'
 
@@ -63,7 +63,7 @@
       state = await api.reviewStart()
       answer = ''
     } catch (caught) {
-      error = caught instanceof Error ? caught.message : String(caught)
+      error = errorMessage(caught)
     } finally {
       busy = false
     }
@@ -85,6 +85,23 @@
         return tt('feedback.meaningExpected')
       default:
         return tt('feedback.incorrect')
+    }
+  }
+
+  /** "I was right": regrade the previous wrong answer as correct (iOS override). */
+  async function overrideAnswer(): Promise<void> {
+    busy = true
+    error = ''
+    try {
+      const response = await api.reviewOverride()
+      state = response.state
+      feedback = ''
+      feedbackKind = ''
+      answer = ''
+    } catch (caught) {
+      error = errorMessage(caught)
+    } finally {
+      busy = false
     }
   }
 
@@ -112,7 +129,7 @@
         summary = await api.reviewSummary()
       }
     } catch (caught) {
-      error = caught instanceof Error ? caught.message : String(caught)
+      error = errorMessage(caught)
     } finally {
       busy = false
     }
@@ -127,7 +144,7 @@
       feedbackKind = ''
       answer = ''
     } catch (caught) {
-      error = caught instanceof Error ? caught.message : String(caught)
+      error = errorMessage(caught)
     } finally {
       busy = false
     }
@@ -141,7 +158,7 @@
         summary = await api.reviewSummary()
       }
     } catch (caught) {
-      error = caught instanceof Error ? caught.message : String(caught)
+      error = errorMessage(caught)
     } finally {
       busy = false
     }
@@ -170,6 +187,9 @@
   </div>
   <div class="actions">
     <button class="secondary" on:click={undo} disabled={busy}>Undo</button>
+    {#if state?.canOverride}
+      <button class="secondary" on:click={overrideAnswer} disabled={busy}>{$t('reviews.wasRight')}</button>
+    {/if}
     <button class="secondary" on:click={wrapUp} disabled={busy || state?.wrappingUp}>Wrap up</button>
     <button class="secondary" on:click={quit}>{$t('reviews.quit')}</button>
   </div>

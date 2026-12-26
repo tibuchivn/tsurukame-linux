@@ -1,0 +1,132 @@
+// The per-session review flow, extracted from Session: it owns the ReviewEngine
+// lifecycle (start → question → grade → undo/override/wrap-up → summary → end) and
+// leaves storage, sync and queue building to the session it belongs to.
+import type { ParsedSubject } from '../api/parse.js'
+import { subjectTypeOf } from '../api/parse.js'
+import type { AnswerResult, TaskType } from '../srs/types.js'
+import {
+  ReviewEngine,
+  type EngineItem,
+  type ReviewSummary,
+} from '../srs/reviewEngine.js'
+
+export interface ReviewQuestion {
+  assignmentId: number
+  subjectId: number
+  taskType: TaskType
+  japanese: string
+  type: 'radical' | 'kanji' | 'vocabulary'
+  level: number
+  /** How many times this exact task was already answered wrong. */
+  wrongSoFar: number
+}
+
+export interface ReviewState {
+  total: number
+  completed: number
+  remaining: number
+  finished: boolean
+  wrappingUp: boolean
+  /** "I was right" is available: the previous answer was a first-attempt wrong. */
+  canOverride: boolean
+  question: ReviewQuestion | null
+}
+
+export interface ReviewFlowOptions {
+  items: EngineItem[]
+  /** Passed straight to the engine (groupMeaningReading / reviewBatchSize / meaningFirst). */
+  engineOptions?: { groupTasks?: boolean; batchSize?: number; meaningFirst?: boolean }
+  /** Subject lookup for rendering the question. */
+  subjectOf: (subjectId: number) => ParsedSubject | undefined
+  /** Grades one answer through the ported AnswerChecker. */
+  grade: (question: ReviewQuestion, rawAnswer: string) => AnswerResult
+  /** Called when a subject is finished (the session sends progress). */
+  onComplete: (item: EngineItem, wrongs: { meaning: number; reading: number }) => void
+}
+
+export class ReviewFlow {
+  private readonly engine: ReviewEngine
+  private readonly options: ReviewFlowOptions
+
+  constructor(options: ReviewFlowOptions) {
+    this.options = options
+    this.engine = new ReviewEngine(
+      options.items,
+      (item, wrongs) => {
+        this.options.onComplete(item, wrongs)
+      },
+      options.engineOptions ?? {},
+    )
+  }
+
+  currentQuestion(): ReviewQuestion | null {
+    const task = this.engine.current()
+    if (task === null) {
+      return null
+    }
+    const subject = this.options.subjectOf(task.item.subjectId)
+    if (subject === undefined) {
+      return null
+    }
+    const wrongs = this.engine.wrongsFor(task.item.assignmentId)
+    return {
+      assignmentId: task.item.assignmentId,
+      subjectId: task.item.subjectId,
+      taskType: task.task,
+      japanese: subject.japanese,
+      type: subjectTypeOf(subject),
+      level: subject.level,
+      wrongSoFar: task.task === 'meaning' ? wrongs.meaning : wrongs.reading,
+    }
+  }
+
+  state(): ReviewState {
+    return {
+      total: this.engine.total,
+      completed: this.engine.completed,
+      remaining: this.engine.remaining,
+      finished: this.engine.isFinished,
+      wrappingUp: this.engine.isWrappingUp,
+      canOverride: this.engine.canOverride(),
+      question: this.currentQuestion(),
+    }
+  }
+
+  /**
+   * Grades one answer and advances. Wrong answers re-queue the task, so the subject
+   * comes back before the session ends — same as the iOS session.
+   */
+  answer(rawAnswer: string): { state: ReviewState; result: AnswerResult; accepted: boolean } {
+    const question = this.currentQuestion()
+    if (question === null) {
+      return { state: this.state(), result: { result: 'incorrect', ranges: [] }, accepted: false }
+    }
+
+    const result = this.options.grade(question, rawAnswer)
+    const accepted = result.result === 'precise' || result.result === 'imprecise'
+    this.engine.answer(accepted)
+
+    return { state: this.state(), result, accepted }
+  }
+
+  undo(): ReviewState {
+    this.engine.undo()
+    return this.state()
+  }
+
+  /** "I was right": the last wrong answer is regraded as correct (iOS override). */
+  override(): { state: ReviewState; overridden: boolean } {
+    const applied = this.engine.canOverride()
+    this.engine.override()
+    return { state: this.state(), overridden: applied }
+  }
+
+  wrapUp(): ReviewState {
+    this.engine.wrapUp()
+    return this.state()
+  }
+
+  summary(): ReviewSummary {
+    return this.engine.summary()
+  }
+}

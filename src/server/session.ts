@@ -4,10 +4,11 @@ import { WaniKaniClient } from '../api/client.js'
 import type { Assignment, ParsedSubject, StudyMaterial, User } from '../api/parse.js'
 import type { Progress } from '../api/progress.js'
 import type { AnswerResult, TaskType } from '../srs/types.js'
+import type { ReviewQuestion, ReviewState } from './reviewFlow.js'
 import { checkAnswer, normalizedString } from '../srs/answerChecker.js'
 import { convertKanaText } from '../srs/kanaInput.js'
 import { parseFormattedText, type FormattedSegment } from '../srs/markup.js'
-import { ReviewEngine, type EngineItem, type ReviewSummary } from '../srs/reviewEngine.js'
+import type { EngineItem, ReviewSummary } from '../srs/reviewEngine.js'
 import { CatalogStore, EMPTY_MARKERS, type SyncMarkers } from '../db/catalog.js'
 import { enqueueProgress, flushPendingProgress } from '../db/pendingProgress.js'
 import {
@@ -29,9 +30,10 @@ import {
 import { SrsStage, stageName } from '../srs/srsStage.js'
 import { DEMO_ASSIGNMENTS, DEMO_SUBJECTS, DEMO_USER } from './demoData.js'
 import { buildStats, type Stats } from './stats.js'
+import { ReviewFlow } from './reviewFlow.js'
 import { logError, logInfo, logWarn } from '../log.js'
 import { clearToken, loadToken, saveToken } from './tokenStore.js'
-import { parseAssignment, parseSubject, parseUser } from '../api/parse.js'
+import { parseAssignment, parseSubject, parseUser, subjectTypeOf } from '../api/parse.js'
 
 export interface QueueEntry {
   assignmentId: number
@@ -56,25 +58,7 @@ export interface Dashboard {
   dueSubjects: QueueEntry[]
 }
 
-export interface ReviewQuestion {
-  assignmentId: number
-  subjectId: number
-  taskType: TaskType
-  japanese: string
-  type: 'radical' | 'kanji' | 'vocabulary'
-  level: number
-  /** How many times this exact task was already answered wrong. */
-  wrongSoFar: number
-}
-
-export interface ReviewState {
-  total: number
-  completed: number
-  remaining: number
-  finished: boolean
-  wrappingUp: boolean
-  question: ReviewQuestion | null
-}
+export type { ReviewQuestion, ReviewState } from './reviewFlow.js'
 
 export interface SubjectDetail {
   subjectId: number
@@ -127,6 +111,25 @@ export interface BrowseEntry {
   isBurned: boolean
 }
 
+/** Phases of the sync shown to the user while it runs. */
+export type SyncPhase = 'idle' | 'subjects' | 'subjects-save' | 'assignments' | 'study-materials'
+
+export interface SyncProgress {
+  active: boolean
+  phase: SyncPhase
+  done: number
+  total: number
+}
+
+/** What a completed sync reports back (used by login logging and settings pull). */
+export interface SyncSummary {
+  subjects: number
+  assignments: number
+  updatedAt: string
+  pendingSent: number
+  offline: boolean
+}
+
 export interface SessionOptions {
   demo?: boolean
   settings?: Partial<AppSettings>
@@ -136,6 +139,17 @@ export interface SessionOptions {
   settingsPath?: string
   /** Injectable fetch, for tests. */
   fetchImpl?: typeof fetch
+}
+
+/** True when the query appears in the kanji, slug, meaning or any reading. */
+function matchesBrowseQuery(subject: ParsedSubject, query: string): boolean {
+  const haystacks = [
+    subject.japanese,
+    subject.slug,
+    ...(subject.meanings ?? []).map((meaning) => meaning.meaning),
+    ...(subject.readings ?? []).map((reading) => reading.reading),
+  ]
+  return haystacks.some((haystack) => haystack.toLowerCase().includes(query))
 }
 
 export class Session {
@@ -154,12 +168,7 @@ export class Session {
   private lastSync?: string
   private readonly fetchImpl?: typeof fetch
   /** Live progress for the first, expensive sync (subjects/assignments/notes). */
-  private syncState: { active: boolean; phase: string; done: number; total: number } = {
-    active: false,
-    phase: 'idle',
-    done: 0,
-    total: 0,
-  }
+  private syncState: SyncProgress = { active: false, phase: 'idle', done: 0, total: 0 }
 
   constructor(options: SessionOptions = {}) {
     this.demo = options.demo ?? false
@@ -204,7 +213,7 @@ export class Session {
   }
 
   /** `{active, phase, done, total}` while a sync is running; polled by the UI. */
-  syncProgress(): { active: boolean; phase: string; done: number; total: number } {
+  syncProgress(): SyncProgress {
     return { ...this.syncState }
   }
 
@@ -355,13 +364,7 @@ export class Session {
    * Flushes queued offline writes, then pulls changes since the last sync markers.
    * Always clears the progress flag, even when the network dies mid-sync.
    */
-  async sync(): Promise<{
-    subjects: number
-    assignments: number
-    updatedAt: string
-    pendingSent: number
-    offline: boolean
-  }> {
+  async sync(): Promise<SyncSummary> {
     try {
       return await this.runSync()
     } finally {
@@ -369,13 +372,7 @@ export class Session {
     }
   }
 
-  private async runSync(): Promise<{
-    subjects: number
-    assignments: number
-    updatedAt: string
-    pendingSent: number
-    offline: boolean
-  }> {
+  private async runSync(): Promise<SyncSummary> {
     if (this.client === undefined) {
       throw new Error('not logged in')
     }
@@ -536,22 +533,14 @@ export class Session {
         continue
       }
       const meanings = subject.meanings ?? []
-      if (query !== '') {
-        const haystacks = [
-          subject.japanese.toLowerCase(),
-          subject.slug.toLowerCase(),
-          ...meanings.map((meaning) => meaning.meaning.toLowerCase()),
-          ...(subject.readings ?? []).map((reading) => reading.reading.toLowerCase()),
-        ]
-        if (!haystacks.some((haystack) => haystack.includes(query))) {
-          continue
-        }
+      if (query !== '' && !matchesBrowseQuery(subject, query)) {
+        continue
       }
 
       const assignment = assignmentBySubject.get(subject.id)
       results.push({
         subjectId: subject.id,
-        type: subject.objectType === 'kana_vocabulary' ? 'vocabulary' : subject.objectType,
+        type: subjectTypeOf(subject),
         japanese: subject.japanese,
         level: subject.level,
         primaryMeaning:
@@ -584,7 +573,7 @@ export class Session {
       queueAssignments.push({
         id: assignment.id,
         subjectId: assignment.subjectId,
-        subjectType: subject.objectType === 'kana_vocabulary' ? 'vocabulary' : subject.objectType,
+        subjectType: subjectTypeOf(subject),
         srsStageNumber: assignment.srsStageNumber,
         availableAt: assignment.availableAt,
         startedAt: assignment.startedAt,
@@ -695,7 +684,7 @@ export class Session {
     const meanings = subject.meanings ?? []
     return {
       subjectId,
-      type: subject.objectType === 'kana_vocabulary' ? 'vocabulary' : subject.objectType,
+      type: subjectTypeOf(subject),
       japanese: subject.japanese,
       level: subject.level,
       meanings: meanings.filter((meaning) => meaning.type !== 'blacklist').map((meaning) => meaning.meaning),
@@ -741,7 +730,7 @@ export class Session {
 
     return {
       subjectId,
-      type: subject.objectType === 'kana_vocabulary' ? 'vocabulary' : subject.objectType,
+      type: subjectTypeOf(subject),
       japanese: subject.japanese,
       slug: subject.slug,
       level: subject.level,
@@ -847,7 +836,7 @@ export class Session {
 
   // MARK: - Review session
 
-  private reviewEngine?: ReviewEngine
+  private reviewFlow?: ReviewFlow
   private lastSendError?: string
 
   /** Builds a review session from the due queue (meaning + reading per subject). */
@@ -870,18 +859,20 @@ export class Session {
       tasks: entry.primaryReading === undefined ? ['meaning'] : ['meaning', 'reading'],
     }))
 
-    this.reviewEngine = new ReviewEngine(
+    this.reviewFlow = new ReviewFlow({
       items,
-      (item, wrongs) => {
-        void this.completeReviewItem(item, wrongs)
-      },
-      {
+      engineOptions: {
         groupTasks: this.appSettings.groupMeaningReading,
         batchSize: this.appSettings.reviewBatchSize,
         meaningFirst: this.appSettings.meaningFirst,
       },
-    )
-    return this.reviewState()
+      subjectOf: (subjectId) => this.subjects.get(subjectId),
+      grade: (question, rawAnswer) => this.answer(question.subjectId, question.taskType, rawAnswer),
+      onComplete: (item, wrongs) => {
+        void this.completeReviewItem(item, wrongs)
+      },
+    })
+    return this.reviewFlow.state()
   }
 
   /** Sends POST /reviews for a finished subject and drops it from the local queue. */
@@ -900,91 +891,41 @@ export class Session {
     this.store?.deleteAssignments([item.assignmentId])
   }
 
-  private requireEngine(): ReviewEngine {
-    if (this.reviewEngine === undefined) {
+  private requireFlow(): ReviewFlow {
+    if (this.reviewFlow === undefined) {
       throw new Error('no review session started')
     }
-    return this.reviewEngine
-  }
-
-  private question(): ReviewQuestion | null {
-    const task = this.requireEngine().current()
-    if (task === null) {
-      return null
-    }
-    const subject = this.subjects.get(task.item.subjectId)
-    if (subject === undefined) {
-      return null
-    }
-    const wrongs = this.requireEngine().wrongsFor(task.item.assignmentId)
-    return {
-      assignmentId: task.item.assignmentId,
-      subjectId: task.item.subjectId,
-      taskType: task.task,
-      japanese: subject.japanese,
-      type: subject.objectType === 'kana_vocabulary' ? 'vocabulary' : subject.objectType,
-      level: subject.level,
-      wrongSoFar: task.task === 'meaning' ? wrongs.meaning : wrongs.reading,
-    }
+    return this.reviewFlow
   }
 
   reviewState(): ReviewState {
-    const engine = this.requireEngine()
-    return {
-      total: engine.total,
-      completed: engine.completed,
-      remaining: engine.remaining,
-      finished: engine.isFinished,
-      wrappingUp: engine.isWrappingUp,
-      question: this.question(),
-    }
+    return this.requireFlow().state()
   }
 
-  /**
-   * Grades one review answer and advances. Wrong answers re-queue the task, so the
-   * subject comes back before the session ends — same as the iOS session.
-   */
   reviewAnswer(
     rawAnswer: string,
   ): { state: ReviewState; result: AnswerResult; accepted: boolean; sendError?: string } {
-    const engine = this.requireEngine()
-    const question = this.question()
-    if (question === null) {
-      return {
-        state: this.reviewState(),
-        result: { result: 'incorrect', ranges: [] },
-        accepted: false,
-        sendError: this.lastSendError,
-      }
-    }
-
-    const result = this.answer(question.subjectId, question.taskType, rawAnswer)
-    const accepted = result.result === 'precise' || result.result === 'imprecise'
-    engine.answer(accepted)
-
-    return {
-      state: this.reviewState(),
-      result,
-      accepted,
-      sendError: this.lastSendError,
-    }
+    return { ...this.requireFlow().answer(rawAnswer), sendError: this.lastSendError }
   }
 
   reviewUndo(): ReviewState {
-    this.requireEngine().undo()
-    return this.reviewState()
+    return this.requireFlow().undo()
+  }
+
+  /** "I was right": the last wrong answer is regraded as correct (iOS override). */
+  reviewOverride(): { state: ReviewState; overridden: boolean } {
+    return this.requireFlow().override()
   }
 
   reviewWrapUp(): ReviewState {
-    this.requireEngine().wrapUp()
-    return this.reviewState()
+    return this.requireFlow().wrapUp()
   }
 
   reviewSummary(): ReviewSummary {
-    return this.requireEngine().summary()
+    return this.requireFlow().summary()
   }
 
   endReview(): void {
-    this.reviewEngine = undefined
+    this.reviewFlow = undefined
   }
 }

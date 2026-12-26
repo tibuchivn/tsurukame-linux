@@ -1,12 +1,10 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
 
-  import {
-    api,
+  import { errorMessage, api,
     type AnswerResult,
     type LessonDetail,
-    type QueueEntry,
-  } from './api'
+    type QueueEntry, } from './api'
   import { t, tt } from './i18n'
   import { applyKanaKeystroke } from './kanaTyping'
 
@@ -76,7 +74,7 @@
         phase = 'done'
       }
     } catch (caught) {
-      error = caught instanceof Error ? caught.message : String(caught)
+      error = errorMessage(caught)
     }
   }
 
@@ -100,7 +98,7 @@
       taskType = 'meaning'
       phase = 'teach'
     } catch (caught) {
-      error = caught instanceof Error ? caught.message : String(caught)
+      error = errorMessage(caught)
     } finally {
       busy = false
     }
@@ -173,7 +171,7 @@
         phase = 'done'
       }
     } catch (caught) {
-      error = caught instanceof Error ? caught.message : String(caught)
+      error = errorMessage(caught)
     } finally {
       busy = false
     }

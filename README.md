@@ -10,7 +10,8 @@ Unofficial Linux port of Tsurukame (the WaniKani iOS client), rewritten in TypeS
 Node sidecar for the logic (port of the Swift/ObjC core) + Svelte UI + Tauri 2 shell.
 No WaniKani content is bundled — you sign in with your own API token.
 
-Kế hoạch đầy đủ: [`PORT-PLAN.md`](PORT-PLAN.md). Nguồn gốc oracle: [`ORACLE-README.md`](ORACLE-README.md),
+Kế hoạch đầy đủ: [`PORT-PLAN.md`](PORT-PLAN.md) (kèm mục 0: chỗ nào đã khác kế hoạch).
+Đối chiếu các key trong `Settings.swift` với bản port: [`SETTINGS.md`](SETTINGS.md). Nguồn gốc oracle: [`ORACLE-README.md`](ORACLE-README.md),
 [`NOTICE`](NOTICE). Giấy phép: [Apache-2.0](LICENSE) (kế thừa từ bản gốc của David Sansome).
 
 ## Cài nhanh (Ubuntu/Pop!_OS, cần Node ≥ 22)
@@ -95,7 +96,7 @@ npm run server
 npm run dev:ui             # http://127.0.0.1:5199
 
 # Kiểm tra
-npm test                   # vitest, 350 test
+npm test                   # vitest, 356 test
 npm run typecheck          # tsc --noEmit
 
 bash oracle/scripts/regen.sh   # sinh lại corpus (cần Swift toolchain Linux)

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
 
-  import { api, type DashboardData, type QueueEntry } from './api'
+  import { errorMessage, api, type DashboardData, type QueueEntry } from './api'
   import { t } from './i18n'
 
   export let demo = false
@@ -28,7 +28,7 @@
     try {
       dashboard = await api.dashboard()
     } catch (caught) {
-      error = caught instanceof Error ? caught.message : String(caught)
+      error = errorMessage(caught)
     } finally {
       busy = false
     }
@@ -40,7 +40,7 @@
       queue = result.items
       queueKind = kind
     } catch (caught) {
-      error = caught instanceof Error ? caught.message : String(caught)
+      error = errorMessage(caught)
     }
   }
 </script>

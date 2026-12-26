@@ -10,6 +10,13 @@ import type {
   UserWire,
 } from './types.js'
 
+/** API subject type → the three types the app (and its queues) cares about. */
+export function subjectTypeOf(subject: { objectType: string }): 'radical' | 'kanji' | 'vocabulary' {
+  return subject.objectType === 'kana_vocabulary'
+    ? 'vocabulary'
+    : (subject.objectType as 'radical' | 'kanji' | 'vocabulary')
+}
+
 export interface Assignment {
   id: number
   subjectId: number

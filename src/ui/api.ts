@@ -110,6 +110,23 @@ export interface Stats {
   generatedAt: number
 }
 
+/**
+ * Message for a caught value. Components should not repeat the
+ * `caught instanceof Error ? caught.message : String(caught)` dance.
+ */
+export function errorMessage(caught: unknown): string {
+  if (caught instanceof Error) {
+    return caught.message
+  }
+  if (typeof caught === 'string') {
+    return caught
+  }
+  if (caught !== null && typeof caught === 'object' && 'message' in caught) {
+    return String((caught as { message: unknown }).message)
+  }
+  return String(caught)
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${apiBase}${path}`, {
     ...init,
@@ -172,6 +189,7 @@ export interface ReviewState {
   remaining: number
   finished: boolean
   wrappingUp: boolean
+  canOverride?: boolean
   question: ReviewQuestion | null
 }
 
@@ -259,6 +277,8 @@ export const api = {
       { method: 'POST', body: JSON.stringify({ answer }) },
     ),
   reviewUndo: () => request<ReviewState>('/api/review/undo', { method: 'POST' }),
+  reviewOverride: () =>
+    request<{ state: ReviewState; overridden: boolean }>('/api/review/override', { method: 'POST' }),
   reviewWrapUp: () => request<ReviewState>('/api/review/wrapup', { method: 'POST' }),
   reviewSummary: () => request<ReviewSummary>('/api/review/summary'),
   reviewEnd: () => request<{ ok: boolean }>('/api/review/end', { method: 'POST' }),
