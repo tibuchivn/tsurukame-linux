@@ -393,7 +393,29 @@
         })}
       {/if}
     </p>
-    {#if summary.wrongCounts.length > 0}
+    {#if summary.missed && summary.missed.length > 0}
+      <h3>{$t('reviews.wrongList')}</h3>
+      <ul class="wrongs rich">
+        {#each summary.missed as wrong}
+          <li>
+            <span class="jp glyph">{wrong.japanese}</span>
+            <span>
+              <strong>{wrong.primaryMeaning}</strong>
+              {#if wrong.primaryReading}
+                <span class="muted jp"> · {wrong.primaryReading}</span>
+              {/if}
+              <br />
+              <span class="muted">
+                <span class="missed">
+                  {$t(wrong.task === 'meaning' ? 'dashboard.missedMeaning' : 'dashboard.missedReading')}
+                </span>
+                · {wrong.count}× · {wrong.stageName} · {wrong.type}
+              </span>
+            </span>
+          </li>
+        {/each}
+      </ul>
+    {:else if summary.wrongCounts.length > 0}
       <h3>{$t('reviews.wrongList')}</h3>
       <ul class="wrongs">
         {#each summary.wrongCounts as wrong}
@@ -600,5 +622,27 @@
     margin: 0;
     padding-left: 1.1rem;
     color: var(--muted);
+  }
+
+  .wrongs.rich {
+    list-style: none;
+    padding-left: 0;
+  }
+
+  .wrongs.rich li {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.4rem 0;
+    border-top: 1px solid var(--panel-2);
+  }
+
+  .glyph {
+    font-size: 1.6rem;
+    line-height: 1;
+  }
+
+  .missed {
+    color: var(--accent);
   }
 </style>

@@ -77,6 +77,21 @@ export interface RecentMistake {
 
 export type { ReviewQuestion, ReviewState } from './reviewFlow.js'
 
+/** A missed task in the end-of-session summary, labelled for the UI. */
+export interface MissedItem {
+  assignmentId: number
+  subjectId: number
+  japanese: string
+  type: 'radical' | 'kanji' | 'vocabulary'
+  primaryMeaning: string
+  primaryReading?: string
+  task: 'meaning' | 'reading'
+  count: number
+  /** SRS stage the item was at during this review (WaniKani will demote it on submit). */
+  srsStage: number
+  stageName: string
+}
+
 export interface SubjectDetail {
   subjectId: number
   type: 'radical' | 'kanji' | 'vocabulary'
@@ -1052,8 +1067,30 @@ export class Session {
     return this.requireFlow().wrapUp()
   }
 
-  reviewSummary(): ReviewSummary {
-    return this.requireFlow().summary()
+  reviewSummary(): ReviewSummary & { missed: MissedItem[] } {
+    const flow = this.requireFlow()
+    const summary = flow.summary()
+    const missed: MissedItem[] = []
+    for (const wrong of summary.wrongCounts) {
+      const item = flow.itemFor(wrong.assignmentId)
+      const subject = item === undefined ? undefined : this.subjects.get(item.subjectId)
+      if (item === undefined || subject === undefined) {
+        continue
+      }
+      missed.push({
+        assignmentId: wrong.assignmentId,
+        subjectId: item.subjectId,
+        japanese: subject.japanese,
+        type: subjectTypeOf(subject),
+        primaryMeaning: subject.meanings?.[0]?.meaning ?? '',
+        primaryReading: subject.readings?.[0]?.reading,
+        task: wrong.task,
+        count: wrong.count,
+        srsStage: item.srsStage ?? 0,
+        stageName: stageName((item.srsStage ?? SrsStage.unlocking) as SrsStage),
+      })
+    }
+    return { ...summary, missed }
   }
 
   endReview(): void {

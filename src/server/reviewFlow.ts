@@ -153,4 +153,9 @@ export class ReviewFlow {
   summary(): ReviewSummary {
     return this.engine.summary()
   }
+
+  /** The engine item behind an assignment id (used to label the summary). */
+  itemFor(assignmentId: number): EngineItem | undefined {
+    return this.options.items.find((item) => item.assignmentId === assignmentId)
+  }
 }

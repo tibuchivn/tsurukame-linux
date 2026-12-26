@@ -220,6 +220,19 @@ export interface ReviewState {
   question: ReviewQuestion | null
 }
 
+export interface MissedItem {
+  assignmentId: number
+  subjectId: number
+  japanese: string
+  type: string
+  primaryMeaning: string
+  primaryReading?: string
+  task: 'meaning' | 'reading'
+  count: number
+  srsStage: number
+  stageName: string
+}
+
 export interface ReviewSummary {
   total: number
   reviewed: number
@@ -228,6 +241,8 @@ export interface ReviewSummary {
   tasksCorrect: number
   accuracy: number
   wrongCounts: Array<{ assignmentId: number; task: 'meaning' | 'reading'; count: number }>
+  /** The same misses, with the word/type/stage filled in by the session. */
+  missed?: MissedItem[]
 }
 
 export interface SubjectDetail {

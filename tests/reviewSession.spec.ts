@@ -112,6 +112,17 @@ describe('Session review flow (demo data)', () => {
       task: 'meaning',
       count: 1,
     })
+    // The summary the UI gets also labels the miss: word, type, SRS stage.
+    expect(session.reviewSummary().missed[0]).toMatchObject({
+      assignmentId: first.assignmentId,
+      subjectId: first.subjectId,
+      japanese: '日',
+      type: 'kanji',
+      task: 'meaning',
+      count: 1,
+      stageName: first.stageName,
+    })
+    expect(session.reviewSummary().missed[0]?.primaryMeaning.length).toBeGreaterThan(0)
   })
 
   it('advances to the reading task after a correct meaning', async () => {
