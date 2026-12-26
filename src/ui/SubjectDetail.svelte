@@ -63,9 +63,20 @@
     }
   }
 
+  let hanViet: string | null = null
+
+  async function loadHanViet(word: string): Promise<void> {
+    try {
+      hanViet = (await api.hanViet(word)).han
+    } catch {
+      hanViet = null
+    }
+  }
+
   async function load(): Promise<void> {
     try {
       detail = await api.subject(subjectId)
+      void loadHanViet(detail.japanese)
       noteDraft = detail.studyMaterials?.meaningNote ?? ''
       synonymsDraft = (detail.studyMaterials?.meaningSynonyms ?? []).join(', ')
     } catch (caught) {
@@ -140,6 +151,9 @@
             <span class="muted">（{detail.alternateReadings.join('、')}）</span>
           {/if}
         </p>
+      {/if}
+      {#if hanViet}
+        <p class="hanviet">{hanViet}</p>
       {/if}
       {#if detail.partsOfSpeech.length > 0}
         <p class="muted">{detail.partsOfSpeech.join(' · ')}</p>
@@ -263,6 +277,13 @@
 {/if}
 
 <style>
+  .hanviet {
+    margin: 0.1rem 0;
+    font-size: 1.05rem;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+  }
+
   header {
     display: flex;
     justify-content: space-between;

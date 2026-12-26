@@ -17,6 +17,8 @@
   let queue: QueueEntry[] = []
   let index = 0
   let detail: LessonDetail | null = null
+  /** Hán Việt of the word being taught, from the bundled dictionary (null when unknown). */
+  let hanViet: string | null = null
   let taskType: 'meaning' | 'reading' = 'meaning'
   let answer = ''
   let feedback = ''
@@ -97,10 +99,20 @@
       index = position
       taskType = 'meaning'
       phase = 'teach'
+      hanViet = null
+      void loadHanViet(detail.japanese)
     } catch (caught) {
       error = errorMessage(caught)
     } finally {
       busy = false
+    }
+  }
+
+  async function loadHanViet(word: string): Promise<void> {
+    try {
+      hanViet = (await api.hanViet(word)).han
+    } catch {
+      hanViet = null
     }
   }
 
@@ -239,6 +251,9 @@
     <h2>{detail.meanings.join(', ')}</h2>
     {#if detail.primaryReadings.length > 0}
       <p class="jp readings">{detail.primaryReadings.join('、')}</p>
+    {/if}
+    {#if hanViet}
+      <p class="hanviet">{hanViet}</p>
     {/if}
     {#if detail.partsOfSpeech.length > 0}
       <p class="muted">{detail.partsOfSpeech.join(' · ')}</p>
@@ -380,6 +395,13 @@
   .meta {
     color: var(--type-color, var(--muted));
     margin: 0;
+  }
+
+  .hanviet {
+    margin: 0;
+    font-size: 1.1rem;
+    letter-spacing: 0.08em;
+    color: var(--muted);
   }
 
   .hero {

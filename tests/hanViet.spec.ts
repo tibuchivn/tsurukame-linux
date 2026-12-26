@@ -75,6 +75,16 @@ describe('bundled Hán Việt dictionary', () => {
     db.close()
   })
 
+  it('imports again when the catalogue grows', () => {
+    const db = freshDb()
+    expect(ensureHanViet(db, ['日'])).toBe(1)
+    expect(hanVietIsImported(db, 1)).toBe(true)
+    // A sync added a word: the new subject gets its Hán Việt without waiting for a restart.
+    expect(ensureHanViet(db, ['日', '山', '食べる'])).toBe(2)
+    expect(lookupHanViet(db, '食べる')?.han).toBe('THỰC')
+    db.close()
+  })
+
   it('stays quiet when the dictionary file is missing', () => {
     process.env.TSURUKAME_HANVIET_DICT = path.join(tmpdir(), 'no-such-dict.tsv.gz')
     const db = freshDb()

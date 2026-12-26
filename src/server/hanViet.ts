@@ -38,8 +38,12 @@ function sourceId(path: string): string {
   return `${stat.size}:${Math.trunc(stat.mtimeMs)}`
 }
 
-/** True when the cache table already came from this exact dictionary file. */
-export function hanVietIsImported(db: Database): boolean {
+/**
+ * True when the cache table already came from this exact dictionary file. Pass
+ * `expectedWords` (the catalogue size) to also require that the import saw this many
+ * subjects — a sync that adds words must trigger a new import.
+ */
+export function hanVietIsImported(db: Database, expectedWords?: number): boolean {
   const path = hanVietDictPath()
   if (path === undefined) {
     return false
@@ -47,7 +51,16 @@ export function hanVietIsImported(db: Database): boolean {
   const row = db.prepare('SELECT value FROM hanviet_meta WHERE key = ?').get('source') as
     | { value?: string }
     | undefined
-  return row?.value === sourceId(path)
+  if (row?.value !== sourceId(path)) {
+    return false
+  }
+  if (expectedWords === undefined) {
+    return true
+  }
+  const words = db.prepare('SELECT value FROM hanviet_meta WHERE key = ?').get('words') as
+    | { value?: string }
+    | undefined
+  return Number(words?.value ?? -1) === expectedWords
 }
 
 /**
@@ -74,10 +87,9 @@ export function importHanViet(db: Database, words: Iterable<string>): number {
       insert.run(word, reading ?? '', han)
       rows++
     }
-    db.prepare('INSERT OR REPLACE INTO hanviet_meta (key, value) VALUES (?, ?)').run(
-      'source',
-      sourceId(path),
-    )
+    const meta = db.prepare('INSERT OR REPLACE INTO hanviet_meta (key, value) VALUES (?, ?)')
+    meta.run('source', sourceId(path))
+    meta.run('words', String(wanted.size))
     db.exec('COMMIT')
     return rows
   } catch (error) {
@@ -93,7 +105,7 @@ export function importHanViet(db: Database, words: Iterable<string>): number {
  */
 export function ensureHanViet(db: Database, words: Iterable<string>): number {
   const list = [...words]
-  if (list.length === 0 || hanVietIsImported(db)) {
+  if (list.length === 0 || hanVietIsImported(db, list.length)) {
     return 0
   }
   return importHanViet(db, list)

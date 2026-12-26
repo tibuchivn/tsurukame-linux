@@ -944,6 +944,8 @@ export class Session {
   // MARK: - Hán Việt
 
   private hanVietChecked = false
+  /** Catalogue size at the last dictionary import; a sync that adds words re-imports. */
+  private hanVietCatalogueSize = -1
 
   /**
    * Hán Việt for a catalogue word, read from the bundled dictionary (no network). The
@@ -955,12 +957,13 @@ export class Session {
       return null
     }
     try {
-      if (!this.hanVietChecked) {
+      if (!this.hanVietChecked || this.hanVietCatalogueSize !== this.subjects.size) {
         const words = [...this.subjects.values()].map((subject) => subject.japanese)
         // Nothing to import before the catalogue is there (e.g. right after launch).
         if (words.length > 0) {
           const rows = ensureHanViet(db, words)
           this.hanVietChecked = true
+          this.hanVietCatalogueSize = this.subjects.size
           if (rows > 0) {
             logInfo('hanviet imported', { rows })
           }
