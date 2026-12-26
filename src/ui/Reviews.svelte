@@ -31,6 +31,8 @@
     correct: string
     mnemonic: FormattedSegment[]
     hint?: string
+    /** Hán Việt, only once the reading for this word has been answered (never for a meaning). */
+    han: string | null
   }
   let reveal: Reveal | null = null
 
@@ -115,6 +117,7 @@
           correct: detail.meanings.join(', '),
           mnemonic: detail.meaningMnemonic,
           hint: detail.meaningHint,
+          han: null,
         }
       }
       return {
@@ -123,6 +126,7 @@
         correct: [...detail.primaryReadings, ...detail.alternateReadings].join(', '),
         mnemonic: detail.readingMnemonic,
         hint: detail.readingHint,
+        han: null,
       }
     } catch {
       return null
@@ -217,11 +221,17 @@
         if (asked !== null) {
           await preloadHan(asked.subjectId, asked.japanese)
           const entry = hanviet[asked.subjectId]
-          lastWord = {
-            japanese: asked.japanese,
-            reading: asked.reading ?? entry?.reading ?? null,
-            han: entry?.han ?? null,
-          }
+          // A right meaning is not the end of the word: its reading question comes next and
+          // showing '日 · にち · NHẬT' here would hand over the answer. Only the last task of
+          // the word (its reading, or the sole meaning of a radical) earns the Hán Việt line.
+          const wordDone = asked.taskType === 'reading' || asked.type === 'radical'
+          lastWord = wordDone
+            ? {
+                japanese: asked.japanese,
+                reading: asked.reading ?? entry?.reading ?? null,
+                han: entry?.han ?? null,
+              }
+            : null
         }
         preloadQuestion(state)
       } else {
@@ -231,7 +241,12 @@
         state = asked === null ? response.state : { ...response.state, question: asked }
         if (asked !== null) {
           await preloadHan(asked.subjectId, asked.japanese)
-          reveal = await buildReveal(asked.subjectId, asked.taskType)
+          const built = await buildReveal(asked.subjectId, asked.taskType)
+          const wordDone = asked.taskType === 'reading' || asked.type === 'radical'
+          reveal =
+            built === null
+              ? null
+              : { ...built, han: wordDone ? (hanviet[asked.subjectId]?.han ?? null) : null }
         }
       }
       if (paused === false && state.finished) {
@@ -425,8 +440,8 @@
 
   {#if reveal}
     <section class="card reveal">
-      {#if hanviet[reveal.subjectId]?.han}
-        <p class="han-big">{hanviet[reveal.subjectId].han}</p>
+      {#if reveal.han}
+        <p class="han-big">{reveal.han}</p>
       {/if}
       <h3>{$t('reviews.correctAnswer')}</h3>
       <p class="jp correct-answer">{reveal.correct}</p>
