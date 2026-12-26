@@ -193,6 +193,17 @@ describe('session remembers the token', () => {
     expect(loadToken()).toBeUndefined()
   })
 
+  it('keeps the stored token when a different (mistyped) token is rejected', async () => {
+    const first = session(api())
+    await first.login('good-token')
+    expect(loadToken()?.token).toBe('good-token')
+
+    const second = session(api({ userStatus: 401 }))
+    await expect(second.login('good-token-typo')).rejects.toThrow()
+    // The stored one was not the one WaniKani rejected, so it stays.
+    expect(loadToken()?.token).toBe('good-token')
+  })
+
   it('does nothing when no token was stored', async () => {
     const subject = session(api())
     await expect(subject.restore()).resolves.toBe(false)

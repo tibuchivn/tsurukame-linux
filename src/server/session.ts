@@ -33,7 +33,7 @@ import { buildStats, type Stats } from './stats.js'
 import { ReviewFlow } from './reviewFlow.js'
 import { logError, logInfo, logWarn } from '../log.js'
 import { ensureHanViet, lookupHanViet } from './hanViet.js'
-import { clearToken, loadToken, saveToken } from './tokenStore.js'
+import { clearToken, loadToken, saveToken, tokenFingerprint } from './tokenStore.js'
 import { parseAssignment, parseSubject, parseUser, subjectTypeOf } from '../api/parse.js'
 
 export interface QueueEntry {
@@ -302,8 +302,9 @@ export class Session {
         username: this.user.username,
         level: this.user.level,
         ms: Date.now() - loginStart,
-        // Never the token itself — only where it was written.
+        // Never the token itself — only where it was written and a fingerprint.
         tokenStorage: storage ?? 'not stored',
+        tokenFingerprint: tokenFingerprint(token),
       })
     } catch (error) {
       // A rejected token is not an offline start: caching the account must not hide a
@@ -311,7 +312,10 @@ export class Session {
       const status = (error as { status?: number }).status
       if (status === 401 || status === 403) {
         this.client = undefined
-        if (!this.demo) {
+        // Only forget the token that was actually stored: a typo or an old token pasted in
+        // the login box must not wipe the working token the keyring still holds.
+        const stored = this.demo ? undefined : loadToken()
+        if (stored !== undefined && stored.token === token.trim()) {
           clearToken()
         }
         logWarn('login: token rejected', { status })
@@ -364,6 +368,7 @@ export class Session {
       logWarn('stored token was rejected', {
         storage: stored.storage,
         status: status ?? null,
+        tokenFingerprint: tokenFingerprint(stored.token),
         error: error instanceof Error ? error.message : String(error),
       })
       if (status === 401) {

@@ -2,6 +2,7 @@
 // Preference order: the session keyring (secret-tool / libsecret), then a 0600 file in
 // $XDG_CONFIG_HOME/tsurukame/token. The token is never logged.
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import {
   chmodSync,
   existsSync,
@@ -23,6 +24,16 @@ export type TokenStorage = 'keyring' | 'file'
 export interface StoredToken {
   token: string
   storage: TokenStorage
+}
+
+/**
+ * Short, non-reversible fingerprint for logs: length plus the first 8 hex of the sha256.
+ * Enough to tell "the stored token is the one I just typed" from "it is a different one"
+ * without ever writing the token itself to the log.
+ */
+export function tokenFingerprint(token: string): string {
+  const trimmed = token.trim()
+  return `${trimmed.length}:${createHash('sha256').update(trimmed).digest('hex').slice(0, 8)}`
 }
 
 export function tokenFilePath(): string {
