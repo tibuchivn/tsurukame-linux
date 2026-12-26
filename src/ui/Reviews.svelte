@@ -34,6 +34,13 @@
   let reveal: Reveal | null = null
 
   /**
+   * After a wrong answer the next question waits behind the "Next" button: the user
+   * reads the theory card first. `pending` is the state we switch to on that click.
+   */
+  let pending: ReviewState | null = null
+  let paused = false
+
+  /**
    * Live romaji → kana, the way the iOS app behaves: only reading questions convert,
    * the caret stays where the kana ends, and paste/IME input is left to the browser.
    */
@@ -102,6 +109,8 @@
       state = await api.reviewStart()
       answer = ''
       reveal = null
+      pending = null
+      paused = false
     } catch (caught) {
       error = errorMessage(caught)
     } finally {
@@ -139,6 +148,8 @@
       feedbackKind = ''
       answer = ''
       reveal = null
+      pending = null
+      paused = false
     } catch (caught) {
       error = errorMessage(caught)
     } finally {
@@ -157,7 +168,6 @@
       const response = await api.reviewAnswer(answer)
       feedback = describe(response.result)
       feedbackKind = response.accepted ? 'ok' : 'bad'
-      state = response.state
       // The box must be empty for the next question, right or wrong: a leftover answer
       // looks like the app already filled it in.
       answer = ''
@@ -165,13 +175,45 @@
         error = tt('reviews.sendError', { error: response.sendError })
       }
       if (response.accepted) {
-        // Correct answers do not need the theory card any more.
+        // Correct answers go straight on; no theory card needed.
+        state = response.state
         feedback = ''
         feedbackKind = ''
         reveal = null
-      } else if (asked !== null) {
-        reveal = await buildReveal(asked.subjectId, asked.taskType)
+        pending = null
+        paused = false
+      } else {
+        // Hold the next question back until the user has read the card and pressed Next.
+        pending = response.state
+        paused = true
+        state = asked === null ? response.state : { ...response.state, question: asked }
+        if (asked !== null) {
+          reveal = await buildReveal(asked.subjectId, asked.taskType)
+        }
       }
+      if (paused === false && state.finished) {
+        summary = await api.reviewSummary()
+      }
+    } catch (caught) {
+      error = errorMessage(caught)
+    } finally {
+      busy = false
+    }
+  }
+
+  /** Leaves the theory card and shows the question the engine is already on. */
+  async function next(): Promise<void> {
+    if (pending === null) {
+      return
+    }
+    busy = true
+    try {
+      state = pending
+      pending = null
+      paused = false
+      reveal = null
+      feedback = ''
+      feedbackKind = ''
       if (state.finished) {
         summary = await api.reviewSummary()
       }
@@ -191,6 +233,8 @@
       feedbackKind = ''
       answer = ''
       reveal = null
+      pending = null
+      paused = false
     } catch (caught) {
       error = errorMessage(caught)
     } finally {
@@ -245,6 +289,9 @@
     {#if state?.canOverride}
       <button class="secondary" on:click={overrideAnswer} disabled={busy}>{$t('reviews.wasRight')}</button>
     {/if}
+    {#if paused}
+      <button class="primary next" on:click={next} disabled={busy}>{$t('reviews.next')} →</button>
+    {/if}
     <button class="secondary" on:click={wrapUp} disabled={busy || state?.wrappingUp}>Wrap up</button>
     <button class="secondary" on:click={quit}>{$t('reviews.quit')}</button>
   </div>
@@ -297,24 +344,25 @@
     <p class="jp hero">{state.question.japanese}</p>
     <p class="muted">{state.question.type} · L{state.question.level}</p>
 
-    <form on:submit|preventDefault={submit}>
-      <input
-        bind:this={answerEl}
-        bind:value={answer}
-        on:beforeinput={onBeforeInput}
-        placeholder={$t(
-          state.question.taskType === 'meaning'
-            ? 'lessons.meaningPlaceholder'
-            : 'reviews.readingPlaceholder',
-        )}
-        autocomplete="off"
-        autofocus
-      />
-      {#if feedback}
-        <p class={feedbackKind === 'ok' ? 'ok' : 'error'}>{feedback}</p>
-      {/if}
-      <button type="submit" disabled={busy || answer.trim() === ''}>{$t('reviews.answer')}</button>
-    </form>
+    {#if paused}
+      <p class="muted">{feedback || $t('reviews.nextHint')}</p>
+    {:else}
+      <form on:submit|preventDefault={submit}>
+        <input
+          bind:this={answerEl}
+          bind:value={answer}
+          on:beforeinput={onBeforeInput}
+          placeholder={$t(
+            state.question.taskType === 'meaning'
+              ? 'lessons.meaningPlaceholder'
+              : 'reviews.readingPlaceholder',
+          )}
+          autocomplete="off"
+          autofocus
+        />
+        <button type="submit" disabled={busy || answer.trim() === ''}>{$t('reviews.answer')}</button>
+      </form>
+    {/if}
   </section>
 
   {#if reveal}
@@ -406,6 +454,10 @@
 
   form button {
     margin-top: 0.75rem;
+  }
+
+  .next {
+    font-weight: 600;
   }
 
   .reveal {
