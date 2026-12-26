@@ -121,6 +121,7 @@
       {#if detail}
         {detail.type} · {$t('common.level')} {detail.level}
         {#if detail.assignment}· {$t(`stage.${detail.assignment.srsStage}`)}{/if}
+        {#if hanViet}· <span class="hanviet-inline">{hanViet}</span>{/if}
       {:else}
         {$t('common.loading')}
       {/if}
@@ -277,6 +278,11 @@
 {/if}
 
 <style>
+  .hanviet-inline {
+    letter-spacing: 0.08em;
+    color: var(--text);
+  }
+
   .hanviet {
     margin: 0.1rem 0;
     font-size: 1.05rem;
