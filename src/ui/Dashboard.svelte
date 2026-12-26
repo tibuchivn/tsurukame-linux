@@ -2,7 +2,7 @@
   import { onMount } from 'svelte'
 
   import { errorMessage, api, type DashboardData, type QueueEntry } from './api'
-  import { t } from './i18n'
+  import { t, tt } from './i18n'
 
   export let demo = false
   export let offline = false
@@ -32,6 +32,25 @@
     } finally {
       busy = false
     }
+  }
+
+  function relative(epochMs: number): string {
+    const delta = Math.trunc(epochMs / 1000) - Math.trunc(Date.now() / 1000)
+    const abs = Math.abs(delta)
+    const units: Array<[number, string]> = [
+      [86_400, 'unit.day'],
+      [3_600, 'unit.hour'],
+      [60, 'unit.minute'],
+    ]
+    for (const [size, unitKey] of units) {
+      if (abs >= size) {
+        return tt(delta < 0 ? 'relative.ago' : 'relative.in', {
+          value: Math.round(abs / size),
+          unit: tt(unitKey),
+        })
+      }
+    }
+    return tt(delta < 0 ? 'relative.now' : 'relative.seconds')
   }
 
   async function loadQueue(kind: 'reviews' | 'lessons'): Promise<void> {
@@ -97,27 +116,35 @@
   </section>
 
   <section class="card">
-    <h3>{$t('common.dueNow')}</h3>
-    {#if dashboard.dueSubjects.length === 0}
-      <p class="muted">{$t('dashboard.noDue')}</p>
+    <h3>{$t('dashboard.recentMistakes')}</h3>
+    {#if dashboard.recentMistakes.length === 0}
+      <p class="muted">{$t('dashboard.noMistakes')}</p>
     {:else}
       <ul class="subjects">
-        {#each dashboard.dueSubjects as subject}
+        {#each dashboard.recentMistakes as mistake}
           <li
             class="clickable"
             role="button"
             tabindex="0"
-            on:click={() => onOpenSubject(subject.subjectId)}
-            on:keydown={(event) => event.key === 'Enter' && onOpenSubject(subject.subjectId)}
+            on:click={() => onOpenSubject(mistake.subjectId)}
+            on:keydown={(event) => event.key === 'Enter' && onOpenSubject(mistake.subjectId)}
           >
-            <span class="jp glyph">{subject.japanese}</span>
+            <span class="jp glyph">{mistake.japanese}</span>
             <span>
-              <strong>{subject.primaryMeaning}</strong>
-              {#if subject.primaryReading}
-                <span class="muted jp"> · {subject.primaryReading}</span>
+              <strong>{mistake.primaryMeaning}</strong>
+              {#if mistake.primaryReading}
+                <span class="muted jp"> · {mistake.primaryReading}</span>
               {/if}
               <br />
-              <span class="muted">{$t(`stage.${subject.srsStage}`)} · {subject.type} · L{subject.level}</span>
+              <span class="muted">
+                <span class="missed">
+                  {$t(mistake.task === 'meaning' ? 'dashboard.missedMeaning' : 'dashboard.missedReading')}
+                </span>
+                {#if mistake.answer}
+                  “{mistake.answer}”
+                {/if}
+                · {relative(mistake.at)} · {$t(`stage.${mistake.srsStage}`)} · {mistake.type}
+              </span>
             </span>
           </li>
         {/each}
@@ -244,6 +271,10 @@
   .stage-7 { color: #6fc3ff; }
   .stage-8 { color: #35c07a; }
   .stage-9 { color: #8b93a1; }
+
+  .missed {
+    color: var(--accent);
+  }
 
   .subjects {
     list-style: none;

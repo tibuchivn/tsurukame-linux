@@ -1,169 +1,167 @@
 # tsurukame-linux
 
-Linux desktop port of [Tsurukame](https://github.com/davidsansome/tsurukame) — the
-unofficial WaniKani iOS client — rewritten in TypeScript with a web UI.
+English | [Tiếng Việt](README-vi.md)
 
-The original is UIKit-only (no SwiftUI, no macOS target), so this is a rewrite, not a
-build port: 168 Swift files / 33k LOC, of which 40 files (6.9k LOC) are UIKit.
+Unofficial Linux desktop port of [Tsurukame](https://github.com/davidsansome/tsurukame) — the
+WaniKani iOS client — rewritten in TypeScript: a Node sidecar holding the ported logic, a
+Svelte UI, and a Tauri 2 shell.
 
-Unofficial Linux port of Tsurukame (the WaniKani iOS client), rewritten in TypeScript:
-Node sidecar for the logic (port of the Swift/ObjC core) + Svelte UI + Tauri 2 shell.
+The original app is UIKit-only (no SwiftUI, no macOS target), so this is a rewrite, not a
+build port. The grading, SRS and queue rules are ports of the Swift/ObjC core, locked by a
+golden corpus generated from the original code (see [Testing](#testing)).
 No WaniKani content is bundled — you sign in with your own API token.
 
-Kế hoạch đầy đủ: [`PORT-PLAN.md`](PORT-PLAN.md) (kèm mục 0: chỗ nào đã khác kế hoạch).
-Đối chiếu các key trong `Settings.swift` với bản port: [`SETTINGS.md`](SETTINGS.md). Nguồn gốc oracle: [`ORACLE-README.md`](ORACLE-README.md),
-[`NOTICE`](NOTICE). Giấy phép: [Apache-2.0](LICENSE) (kế thừa từ bản gốc của David Sansome).
+## Features
 
-## Cài nhanh (Ubuntu/Pop!_OS, cần Node ≥ 22)
+- **Reviews** — server-side grading (port of `AnswerChecker`), undo, "I was right" override,
+  wrap-up, romaji→kana typing, batch (`reviewBatchSize`), meaning/reading grouping.
+- **Wrong answers** — after a miss the next question waits behind a **Next** button; a card
+  shows the correct value plus the mnemonic and hint for that task (meaning mnemonic for a
+  missed meaning, reading mnemonic/readings for a missed reading).
+- **Hán Việt** — from a bundled Mazii dictionary (see below): shown above the answer once the
+  word's reading has been answered, and as `日 · にち · NHẬT` under the following question.
+  Never shown for a meaning question (it would give the reading away). No network calls.
+- **Live accuracy** — the review header shows `x/y done · z left · correct/answered (N%)`.
+- **Lessons** — queue → teach (mnemonic, readings, audio) → quiz → `PUT /assignments/{id}/start`.
+- **Subject detail** — meanings/readings, SRS chip and next review, mnemonic with markup,
+  hints, audio, example sentences (blurred until clicked), components, editable notes and
+  synonyms (`GET/PUT /study_materials`).
+- **Browse** — search the whole catalogue by kanji, meaning, reading or level.
+- **Stats** — SRS distribution, 24 h / 7 day review forecast, level-up forecast (90 % of the
+  level's kanji at Guru, dated by the last kanji needed).
+- **Dashboard** — level, counts per SRS stage, and **Recent mistakes**: the latest wrong
+  answers made in this app (word, what was missed, what you typed, when), clickable for detail.
+- **Offline** — catalogue in SQLite using the iOS schema (migrations 9–16), `updated_after`
+  sync, start without a network, `pending_progress` queue flushed on the next sync.
+- **UI** in Vietnamese and English, 16 settings, token in the OS keyring, rotating log file.
+- **Subject colours** — radical blue, kanji pink, vocabulary purple, in reviews and lessons.
+- **Window** opens maximised.
+
+## Install (Ubuntu / Pop!_OS, Node ≥ 22.5)
 
 ```bash
-git clone <repo-url> && cd tsurukame-linux
+git clone https://github.com/tibuchivn/tsurukame-linux && cd tsurukame-linux
 npm ci
 npm run build:ui && npm run build:server
-npm run build:hanviet                  # tải 1 lần ~11 MB từ điển Mazii (cache ở ~/.cache/tsurukame)
-npx tauri build --bundles deb          # cần Rust + libwebkit2gtk-4.1-dev
+npm run build:hanviet                  # one-off ~11 MB Mazii dictionary download (cached)
+npx tauri build --bundles deb          # needs Rust + libwebkit2gtk-4.1-dev
 sudo dpkg -i src-tauri/target/release/bundle/deb/Tsurukame_0.1.0_amd64.deb
-tsurukame-linux                        # hoặc bấm icon "Tsurukame"
+tsurukame-linux                        # or the "Tsurukame" app icon
 ```
 
-Lần đầu đăng nhập bằng API token (wanikani.com → Settings → API Tokens); token được lưu
-vào keyring (libsecret) nên các lần sau mở app là vào thẳng.
+On first launch, paste your API token (wanikani.com → Settings → API Tokens). It is stored in
+the keyring, so later launches go straight to the dashboard.
 
-## Tính năng
+The .deb installs `/usr/bin/tsurukame-linux`, `/usr/lib/Tsurukame/server.mjs`,
+`/usr/lib/Tsurukame/hanviet.tsv.gz` and a desktop entry.
 
-- Reviews + lessons đầy đủ: chấm bài server-side (port `AnswerChecker`), undo, wrap-up,
-  gõ romaji tự chuyển kana, batch `reviewBatchSize`
-- Chi tiết subject: mnemonic có markup, audio, câu ví dụ (mờ đến khi bấm), thành phần,
-  ghi chú + synonym sửa được (PUT /study_materials)
-- Tìm & duyệt toàn bộ catalogue (kanji/nghĩa/reading/level), thống kê SRS, dự báo review
-  24h/7 ngày và dự báo level-up (quy tắc 90% kanji đạt Guru)
-- Offline: catalogue trong SQLite theo đúng schema của bản iOS, sync `updated_after`,
-  mở app không cần mạng, write queue tự flush khi có mạng lại
-- Giao diện Việt/Anh, settings 15 key, log tại `~/.local/share/tsurukame/log/server.log`
-- Hán Việt offline: từ điển Mazii (bản Yomitan) build sẵn thành `dist/hanviet.tsv.gz` (~2,6 MB,
-  đóng gói cùng app); lúc chạy chỉ import các từ có trong catalogue (~7,4k dòng) vào `cache.db`.
-  Không gọi mạng khi làm bài. Cần `npm run build:hanviet` trước khi build .deb
+**Runtime requirement:** Node ≥ 22.5 on `PATH` (the sidecar is Node; `node:sqlite` is a
+builtin). The shell looks for `node` on `PATH`, then `/usr/bin/node`, `/usr/local/bin/node`,
+`/usr/bin/nodejs`, then `~/.hermes/tools/node-*/bin/node`; override with `TSURUKAME_NODE`.
 
-## Status
-
-| Mốc | Nội dung | Trạng thái |
-|---|---|---|
-| M0 | scaffold + golden fixture harness | ✅ |
-| M1a | AnswerChecker + normalizedString + katakana/hiragana + kana input + Damerau-Levenshtein, khoá bằng 177 case sinh từ code Swift gốc | ✅ 178/178 test pass |
-| M1b | SQLite schema + migrations 9→14 (verbatim từ `LocalCachingClient.swift`) | ✅ |
-| M1c | API client (user/subjects/assignments/study materials, pagination, `updated_after`, typed errors) | ✅ 11 test (mock fetch) |
-| M2a | SRS stage model (9 stages, intervals, accelerated levels 1-2) + queue rules `readyFor*` + lesson ordering + progress POST/PUT + offline `pending_progress` queue | ✅ 47 test |
-| M2b | review session: engine (meaning→reading grouping, wrong answers re-queue, undo, wrap-up), POST /reviews per finished subject, summary screen | ✅ 11 test, chạy end-to-end trên browser |
-| M3 | lessons: queue → teach (mnemonic/readings/audio) → quiz meaning+reading (server-side grading, romaji→kana) → PUT start | ✅ 11 test, chạy end-to-end trên browser |
-| M4 | subject detail: meaning/reading, SRS chip + next review, mnemonic có markup (port MarkupFormatter), hints, audio, câu ví dụ, thành phần, notes | ✅ 21 test (274 total), xem được trên browser |
-| M5 | offline: catalogue trong SQLite (schema gốc), sync `updated_after`, khởi động offline từ cache, hàng đợi `pending_progress` tự flush; settings lưu JSON + áp vào queue/review | ✅ 18 test (281 total) |
-| M6a | Svelte UI (Login + Dashboard, SRS stage view, due list) + Node sidecar (session API, demo mode, static build) | ✅ chạy được, 5 test |
-| M6b | Tauri desktop shell (cửa sổ webview + tự spawn sidecar, kill khi thoát) | ✅ chạy được (đã kiểm chứng: app tự spawn sidecar, webview nối API) |
-| M7 | settings đầy đủ (14 key hành vi: meaningFirst, lessonBatchSize, reviewItemsLimit, exactMatch, fontSize, blur, autoplay, reviewOrder…), màn Cài đặt riêng, review theo batch `reviewBatchSize`, màn Tìm & duyệt (search kanji/nghĩa/reading/level) | ✅ 10 test (291 total), kiểm chứng trên browser |
-| M9 | Thống kê: phân bố SRS theo stage, dự báo review 24h/7 ngày, dự báo level up (quy tắc 90% kanji đạt Guru, chọn mốc theo kanji cần cuối cùng) | ✅ 8 test (301 total), kiểm chứng trên browser |
-| M10 | i18n Việt/Anh: toàn bộ UI qua `src/ui/i18n.ts` (2 locale, cùng bộ key, nội suy `{param}`), chọn ngôn ngữ trong Cài đặt, lưu vào settings (uiLocale), tên SRS stage dịch theo stage number | ✅ 10 test (311 total), kiểm chứng cả 2 ngôn ngữ trên browser |
-| M11 | sửa treo lần sync đầu (transaction theo lô: 87,7s → 109ms cho 9000 subjects), log file + tiến độ sync trong UI | ✅ 6 test (317 total) |
-| M12 | gõ romaji tự chuyển kana ngay trong ô trả lời (port delegate `shouldChangeCharactersInRange` của TKMKanaInput: sokuon っ, n+phụ âm → ん, khớp dài nhất, chữ hoa → katakana; chỉ bật cho câu hỏi reading) | ✅ 22 test (339 total), kiểm chứng trên bundle thật |
-
-Ghi chú: **Anki mode không được port** (không cần cho bản Linux) — không có toggle trong Settings và không có nhánh code nào cho nó.
-
-Các key settings thuần thẩm mỹ của iOS **cố ý bỏ qua** (không đổi hành vi, chỉ đổi giao diện — làm lại khi có nhu cầu):
-`selectedFonts`, `fontSize` cho từng loại chữ, màu SRS từng stage, `srsLevelIndicatorStyle`,
-`showSRSLevelIndicator`, `blurContextSentences` cho từng màn, `groupMeaningReading` cho từng loại,
-`animateSRSUpgrades`/`animateLevelUp`/`animateBurns`, `notificationsBadging`, `reviewOrderAll`,
-`singleReviewUndoDuration`, `reviewWrapUpThreshold` (hiện wrap-up dùng mặc định của engine),
-`useKatakanaForOnyomi`, `showFullAnswer`, `showAnswerImmediately`.
-
-
-## Layout
-
-```
-src/srs/answerChecker.ts   port của ios/AnswerChecker.swift
-src/srs/kanaInput.ts       port của ios/TKMKanaInput.m (romaji -> kana)
-src/srs/kanaTable.ts       bảng 290 mục, trích tự động từ TKMKanaInput.m
-src/srs/levenshtein.ts     port của ios/Extensions/NSString+LevenshteinDistance.m
-tests/answerChecker.spec.ts  đọc golden corpus, assert từng case
-oracle/                    Swift package chạy code gốc trên Linux để sinh corpus
-```
-
-## Commands
+## Development
 
 ```bash
-# Chạy app (chế độ demo, dữ liệu mẫu, không gọi API)
 npm run build:ui && npm run build:server
-npm run server:demo        # mở http://127.0.0.1:8787
+npm run server:demo        # demo data, no API calls: http://127.0.0.1:8787
+npm run server             # real account (paste the token on the login screen)
+npm run dev:ui             # Vite with HMR on :5199, proxies /api to the sidecar on :8787
 
-# Chạy với tài khoản thật (dán API token ở màn Login)
-npm run server
-
-# Phát triển UI (HMR, proxy /api → sidecar ở :8787)
-npm run dev:ui             # http://127.0.0.1:5199
-
-# Kiểm tra
-npm test                   # vitest, 362 test
+npm test                   # vitest, 363 tests
 npm run typecheck          # tsc --noEmit
 
-bash oracle/scripts/regen.sh   # sinh lại corpus (cần Swift toolchain Linux)
+npx tauri dev              # desktop shell in dev mode
+bash oracle/scripts/regen.sh   # regenerate the golden corpus (needs a Swift toolchain)
 ```
 
-Sidecar giữ session (token, catalogue, queue) và phục vụ luôn bản build UI, nên cùng một
-code chạy được dưới Vite dev, Tauri hay Electron — shell chỉ cần mở webview + gọi sidecar.
+Environment: `PORT` (default 8787), `UI_ROOT` (`dist/ui`), `TSURUKAME_DB`
+(`~/.local/share/tsurukame/cache.db`), `TSURUKAME_LOG`, `TSURUKAME_DEMO=1` or `--demo`,
+`TSURUKAME_NO_KEYRING=1`, `TSURUKAME_NODE`, `TSURUKAME_HANVIET_DICT`.
 
-## Desktop shell (Tauri 2)
+## How reviews behave
 
-Yêu cầu: Rust (đã cài 1.100.0 qua rustup ở `~/.cargo`) + `libwebkit2gtk-4.1-dev`,
-`libgtk-3-dev`, `librsvg2-dev`, `patchelf`, `build-essential`.
+- Meaning and reading are two tasks per vocabulary/kanji (radicals: meaning only). A wrong
+  task is re-queued and comes back before the session ends.
+- The answer box is cleared on every submit; a wrong answer **pauses** the session — the
+  question stays, the form hides, and the action row offers `Undo · I was right · Next → ·
+  Wrap up · Quit`.
+- Progress is posted **per subject**: one `POST /reviews` when both tasks of that word are
+  done (wrong counts accumulate into that single request). Nothing is sent after the meaning
+  task alone. If the request fails, the progress is stored in `pending_progress` and flushed
+  on the next login/sync, and the dashboard shows an `offline` badge.
+- Hán Việt is revealed only when the word's reading is done. A wrong meaning shows
+  `ANSWER Sun, Day` with no Hán Việt; a wrong reading shows `NHẬT` above `ANSWER にち, ひ`.
+- A failed answer's theory card stays until you answer correctly, undo, override or press Next.
 
-```bash
-npm run build:ui && npm run build:server   # dist/ui + dist/server.mjs
-npx tauri build --debug --no-bundle        # ra src-tauri/target/debug/tsurukame-linux
-TSURUKAME_DEMO=1 ./src-tauri/target/debug/tsurukame-linux
-```
+## Hán Việt dictionary
 
-Hoặc `npx tauri dev` (tự chạy beforeDevCommand) và `npx tauri build --bundles deb`.
+- Source: the Mazii Japanese–Vietnamese dictionary packaged for Yomitan
+  ([PainterHalver/mazii_to_yomichan](https://github.com/PainterHalver/mazii_to_yomichan),
+  release 1.1, 11 MB zip, 266 886 entries; data as of 2022).
+- `scripts/build-hanviet.mjs` downloads the zip once into `~/.cache/tsurukame`, keeps
+  `word <tab> reading <tab> hán việt` (174 966 words, 2.6 MB gzip) as `dist/hanviet.tsv.gz`,
+  and the .deb ships that file. **The generated dictionary is not committed** (Mazii data).
+- At runtime the sidecar imports only the words in your WaniKani catalogue into the
+  `hanviet` table of `cache.db` (≈7 400 rows for a 9 400-word account, ~230 ms once).
+- Coverage of a full account: ~79 % of subjects have a Hán Việt reading; kana-only
+  vocabulary has none, and some radicals/kanji glyphs are missing from the dictionary.
+- `TSURUKAME_HANVIET_DICT=/path/to/hanviet.tsv.gz` points the app at another copy.
 
-`src-tauri/src/main.rs` làm ba việc: nếu cổng 8787 chưa mở thì spawn
-`node dist/server.mjs` (thêm `--demo` khi có `TSURUKAME_DEMO`), hiển thị SPA trong webview,
-và kill sidecar khi thoát. Webview chạy trên `tauri://localhost` nên UI gọi API qua
-`http://127.0.0.1:8787` (sidecar trả `Access-Control-Allow-Origin: *`).
+## Data and files
 
-**Nợ kỹ thuật:** bản release hiện cần `node` trên PATH. Muốn .deb tự chứa thì phải bundle
-node (thêm ~90MB) hoặc chuyển session/sidecar sang Rust — chưa làm.
+| What | Where |
+|---|---|
+| Catalogue / cache | `~/.local/share/tsurukame/cache.db` (`node:sqlite`) |
+| Log (rotates at 5 MB) | `~/.local/share/tsurukame/log/server.log` |
+| Settings | `~/.config/tsurukame/settings.json` |
+| API token | OS keyring (`secret-tool`, service `tsurukame`), 0600 file fallback `~/.config/tsurukame/token` |
 
-### Cài bản .deb
+The token is never written to the repository or the log.
 
-```bash
-npx tauri build --bundles deb
-sudo dpkg -i src-tauri/target/release/bundle/deb/Tsurukame_0.1.0_amd64.deb
-tsurukame-linux        # hoặc bấm icon "Tsurukame" trong menu ứng dụng
-sudo apt remove tsurukame   # gỡ
-```
+## Settings
 
-Gói cài vào `/usr/bin/tsurukame-linux`, `/usr/lib/Tsurukame/server.mjs`, `/usr/share/applications`.
+16 keys in `settings.json`: `showKanaOnlyVocab`, `prioritizeCurrentLevel`, `lessonOrder`,
+`groupMeaningReading`, `reviewBatchSize`, `meaningFirst`, `lessonBatchSize`,
+`reviewItemsLimitEnabled`, `reviewItemsLimit`, `exactMatch`, `showReviewAccuracy`,
+`playAudioAutomatically`, `blurContextSentences`, `fontSize`, `reviewOrder`, `uiLocale`.
 
-Runtime cần Node: shell tìm `node` theo PATH, rồi `/usr/bin/node`, `/usr/local/bin/node`,
-`/usr/bin/nodejs`, cuối cùng là các bản trong `~/.hermes/tools/node-*/bin/node`.
-Override bằng biến `TSURUKAME_NODE=/đường/dẫn/node`.
+[`SETTINGS.md`](SETTINGS.md) classifies all 60 keys of the iOS `Settings.swift`: 15 ported,
+3 Anki-mode keys deliberately skipped, 4 credential keys handled by the keyring, 38 not
+implemented (notifications, offline audio, part of the review flow, visual extras).
 
-Sidecar có watchdog: nếu shell bị kill không sạch, tiến trình node tự thoát khi bị reparent,
-không giữ port 8787 (nếu không, lần mở sau sẽ nói chuyện với session cũ).
+See also [`PORT-PLAN.md`](PORT-PLAN.md) — section 0 lists where the implementation differs
+from the original plan — and [`ORACLE-README.md`](ORACLE-README.md) for the golden corpus.
 
-Golden corpus (`oracle/fixtures/answer_checker.golden.jsonl`) được commit, nên CI chỉ
-cần Node — không cần Swift.
+## Testing
 
-## Ghi chú hành vi đã khoá (đáng chú ý)
+- `tests/answerChecker.spec.ts` reads a golden corpus (`oracle/fixtures/answer_checker.golden.jsonl`)
+  produced by running the original Swift code on Linux with a small Swift package; 191 cases,
+  every expectation byte-identical to the original.
+- Unit tests cover the SRS model, queue rules, review engine, session, offline sync, lessons,
+  settings/browse, token store, i18n key parity, stats, dictionary import and the kana input.
+- CI (`.github/workflows/ci.yml`) runs `npm run typecheck` and `npm test` on Node 26.
 
-- Ranges của `contains_invalid_characters` / `mismatching_okurigana` là index theo
-  **Unicode scalar** nhưng dùng như offset UTF-16 (bug của bản gốc, port giữ nguyên).
-- `-` được đổi thành space, còn `.` `'` `/` bị xoá — nên "to eat!" là `imprecise`
-  (tolerance theo độ dài: ≤3 → 0, ≤5 → 1, ≤7 → 2, sau đó 2 + floor(len/7)).
-- Long-dash `ー` được xử lý riêng khi chuyển katakana → hiragana.
-- Vocab một kanji: đáp án là reading của kanji thành phần → `other_kanji_reading`.
+## Notes on ported behaviour
 
-## Giấy phép và ghi công
+- `contains_invalid_characters` / `mismatching_okurigana` ranges are Unicode-scalar indexes
+  used as UTF-16 offsets (an original bug, kept).
+- `-` becomes a space; `.` `'` `/` are removed; "to eat!" is `imprecise`.
+- Long dash `ー` is handled separately when converting katakana → hiragana.
+- Single-kanji vocabulary: the reading of the component kanji is `other_kanji_reading`.
 
-Code trong repo này là bản viết lại của [davidsansome/tsurukame](https://github.com/davidsansome/tsurukame)
-(Apache License 2.0). Các file port trực tiếp và corpus sinh từ code gốc được liệt kê trong
-[`NOTICE`](NOTICE); xem [`ORACLE-README.md`](ORACLE-README.md) để biết cách sinh lại.
-WaniKani là thương hiệu của Tofugu LLC; repo này không kèm nội dung, hình ảnh hay âm thanh
-của WaniKani — bạn dùng token của chính mình.
+## Known limitations
+
+- **Anki mode is not ported** (the maintainer does not use it): no toggle, no code path.
+- **Node sidecar** — the .deb needs `node`; bundling Node (~90 MB) or moving the session to
+  Rust is not done.
+- The Hán Việt dictionary is from 2022, so words added to WaniKani later have no entry; the
+  page also ships no Vietnamese meaning (only the reading) yet.
+- 38 iOS settings are not implemented (see `SETTINGS.md`), and interleaving reviews the iOS
+  way.
+
+## License and credits
+
+Rewrite of [davidsansome/tsurukame](https://github.com/davidsansome/tsurukame) (Apache-2.0).
+Ported files and corpus sources are listed in [`NOTICE`](NOTICE); see
+[`ORACLE-README.md`](ORACLE-README.md) for the oracle. WaniKani is a trademark of Tofugu LLC;
+this repository ships no WaniKani content, images or audio — you use your own token.

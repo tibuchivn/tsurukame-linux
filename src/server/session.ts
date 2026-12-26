@@ -56,7 +56,23 @@ export interface Dashboard {
   lessonsAvailable: number
   burnedCount: number
   stageCounts: Array<{ stage: number; name: string; count: number }>
-  dueSubjects: QueueEntry[]
+  recentMistakes: RecentMistake[]
+}
+
+/** One wrong answer, newest first on the dashboard. */
+export interface RecentMistake {
+  subjectId: number
+  type: 'radical' | 'kanji' | 'vocabulary'
+  japanese: string
+  primaryMeaning: string
+  primaryReading?: string
+  task: 'meaning' | 'reading'
+  /** What the user typed. */
+  answer: string
+  /** Epoch milliseconds. */
+  at: number
+  level: number
+  srsStage: number
 }
 
 export type { ReviewQuestion, ReviewState } from './reviewFlow.js'
@@ -250,6 +266,9 @@ export class Session {
         }
       }
       this.lastSync = new Date().toISOString()
+      // A couple of wrong answers so the dashboard's recent-mistakes card has content.
+      this.recordMistake(440, 'meaning', 'moon')
+      this.recordMistake(2460, 'reading', 'さん')
       return
     }
 
@@ -644,8 +663,80 @@ export class Session {
       lessonsAvailable: lessons.length,
       burnedCount: readyForBurnedReview(assignments, context).length,
       stageCounts,
-      dueSubjects: reviews.slice(0, 12).map((item) => this.toEntry(item.assignment)),
+      recentMistakes: this.recentMistakes(6),
     }
+  }
+
+  /** Saves a wrong answer so the dashboard can list the latest ones. */
+  private recordMistake(subjectId: number, task: 'meaning' | 'reading', answer: string): void {
+    const db = this.store?.db
+    if (db === undefined) {
+      return
+    }
+    try {
+      db.prepare('INSERT INTO review_mistakes (subject_id, task, answer, at) VALUES (?, ?, ?, ?)').run(
+        subjectId,
+        task,
+        answer,
+        Date.now(),
+      )
+    } catch (error) {
+      logWarn('could not record a mistake', {
+        error: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }
+
+  /** Latest wrong answers, one row per subject+task (the newest of each). */
+  private recentMistakes(limit: number): RecentMistake[] {
+    const db = this.store?.db
+    if (db === undefined) {
+      return []
+    }
+    const rows = db
+      .prepare(
+        'SELECT subject_id, task, answer, at FROM review_mistakes ORDER BY at DESC, id DESC LIMIT 200',
+      )
+      .all() as Array<{ subject_id?: number; task?: string; answer?: string; at?: number }>
+
+    const seen = new Set<string>()
+    const assignBySubject = new Map(
+      [...this.assignments.values()].map((assignment) => [assignment.subjectId, assignment]),
+    )
+    const mistakes: RecentMistake[] = []
+    for (const row of rows) {
+      const subjectId = row.subject_id
+      const task = row.task
+      if (subjectId === undefined || (task !== 'meaning' && task !== 'reading')) {
+        continue
+      }
+      const key = `${subjectId}:${task}`
+      if (seen.has(key)) {
+        continue
+      }
+      seen.add(key)
+      const subject = this.subjects.get(subjectId)
+      const assignment = assignBySubject.get(subjectId)
+      if (subject === undefined) {
+        continue
+      }
+      mistakes.push({
+        subjectId,
+        type: subjectTypeOf(subject),
+        japanese: subject.japanese,
+        primaryMeaning: subject.meanings?.[0]?.meaning ?? '',
+        primaryReading: subject.readings?.[0]?.reading,
+        task,
+        answer: row.answer ?? '',
+        at: row.at ?? 0,
+        level: subject.level,
+        srsStage: assignment?.srsStageNumber ?? 0,
+      })
+      if (mistakes.length >= limit) {
+        break
+      }
+    }
+    return mistakes
   }
 
   queue(kind: 'reviews' | 'lessons'): QueueEntry[] {
@@ -907,6 +998,9 @@ export class Session {
       grade: (question, rawAnswer) => this.answer(question.subjectId, question.taskType, rawAnswer),
       onComplete: (item, wrongs) => {
         void this.completeReviewItem(item, wrongs)
+      },
+      onWrong: (question, rawAnswer) => {
+        this.recordMistake(question.subjectId, question.taskType, rawAnswer)
       },
     })
     return this.reviewFlow.state()

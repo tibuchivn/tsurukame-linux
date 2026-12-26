@@ -6,11 +6,11 @@
 // Node's SQLite build has DQS disabled, so those are ported as '' here — same value,
 // stricter literal. Migration semantics are otherwise verbatim.
 //
-// Versions 9..15; a fresh database jumps to INITIAL_SCHEMA_VERSION first, exactly
+// Versions 9..16; a fresh database jumps to INITIAL_SCHEMA_VERSION first, exactly
 // like the original (`if currentVersion == 0 { currentVersion = kInitialSchemaVersion }`).
 
 export const INITIAL_SCHEMA_VERSION = 8
-export const SCHEMA_VERSION = 15
+export const SCHEMA_VERSION = 16
 
 /** Index i holds the migration that upgrades version INITIAL_SCHEMA_VERSION + 1 + i. */
 export const MIGRATIONS: readonly string[] = [
@@ -135,6 +135,17 @@ export const MIGRATIONS: readonly string[] = [
       key TEXT PRIMARY KEY,
       value TEXT
     );
+  `,
+  // Version 16 — wrong answers made in this app, for the dashboard's recent-mistakes list.
+  `
+    CREATE TABLE review_mistakes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      subject_id INTEGER NOT NULL,
+      task TEXT NOT NULL,
+      answer TEXT,
+      at INTEGER NOT NULL
+    );
+    CREATE INDEX idx_mistake_at ON review_mistakes (at);
   `,
 ]
 

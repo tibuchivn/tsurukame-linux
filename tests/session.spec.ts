@@ -20,7 +20,8 @@ describe('Session with demo data', () => {
     expect(dashboard.reviewsAvailable).toBe(5)
     expect(dashboard.lessonsAvailable).toBe(1)
     expect(dashboard.burnedCount).toBe(1)
-    expect(dashboard.dueSubjects.map((entry) => entry.japanese)).toEqual([
+    // The due queue (the dashboard no longer lists it; the queue API still does).
+    expect((await loggedIn()).queue('reviews').map((entry) => entry.japanese)).toEqual([
       '日',
       '山',
       '食べる',

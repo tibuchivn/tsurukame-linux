@@ -52,6 +52,8 @@ export interface ReviewFlowOptions {
   grade: (question: ReviewQuestion, rawAnswer: string) => AnswerResult
   /** Called when a subject is finished (the session sends progress). */
   onComplete: (item: EngineItem, wrongs: { meaning: number; reading: number }) => void
+  /** Called for every wrong answer, with what the user typed (for recent mistakes). */
+  onWrong?: (question: ReviewQuestion, rawAnswer: string) => void
 }
 
 export class ReviewFlow {
@@ -123,6 +125,9 @@ export class ReviewFlow {
 
     const result = this.options.grade(question, rawAnswer)
     const accepted = result.result === 'precise' || result.result === 'imprecise'
+    if (!accepted) {
+      this.options.onWrong?.(question, rawAnswer)
+    }
     this.engine.answer(accepted)
 
     return { state: this.state(), result, accepted }

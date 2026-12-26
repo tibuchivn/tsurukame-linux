@@ -25,7 +25,21 @@ export interface DashboardData {
   lessonsAvailable: number
   burnedCount: number
   stageCounts: Array<{ stage: number; name: string; count: number }>
-  dueSubjects: QueueEntry[]
+  recentMistakes: RecentMistake[]
+}
+
+/** A wrong answer shown on the dashboard. */
+export interface RecentMistake {
+  subjectId: number
+  type: string
+  japanese: string
+  primaryMeaning: string
+  primaryReading?: string
+  task: 'meaning' | 'reading'
+  answer: string
+  at: number
+  level: number
+  srsStage: number
 }
 
 export interface SyncProgress {

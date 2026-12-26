@@ -267,4 +267,26 @@ describe('Session.reviewOverride', () => {
     subject.reviewAnswer('nope')
     expect(subject.reviewState()).toMatchObject({ answered: 2, correct: 1, accuracy: 50 })
   })
+
+  it('records wrong answers for the dashboard', async () => {
+    // A real (in-memory) cache is needed: without a store there is nowhere to keep them.
+    const subject = new Session({ demo: true, dbPath: ':memory:' })
+    await subject.login('demo')
+    subject.startReview()
+    subject.reviewAnswer('moonfull') // 日 meaning: wrong
+    const mistakes = subject.dashboard().recentMistakes
+    expect(mistakes[0]).toMatchObject({
+      subjectId: 440,
+      japanese: '日',
+      task: 'meaning',
+      answer: 'moonfull',
+    })
+    expect(mistakes[0]?.primaryMeaning.length).toBeGreaterThan(0)
+    // A second mistake on the other task of the same word shows up as its own row.
+    subject.reviewAnswer('zzz') // 日 reading: wrong
+    expect(subject.dashboard().recentMistakes.slice(0, 2).map((row) => row.task)).toEqual([
+      'reading',
+      'meaning',
+    ])
+  })
 })
