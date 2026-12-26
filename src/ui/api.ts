@@ -180,6 +180,8 @@ export interface ReviewQuestion {
   japanese: string
   type: 'radical' | 'kanji' | 'vocabulary'
   level: number
+  srsStage?: number
+  stageName?: string
   wrongSoFar: number
 }
 

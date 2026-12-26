@@ -9,6 +9,7 @@ import {
   type EngineItem,
   type ReviewSummary,
 } from '../srs/reviewEngine.js'
+import { stageName, type SrsStage } from '../srs/srsStage.js'
 
 export interface ReviewQuestion {
   assignmentId: number
@@ -17,6 +18,9 @@ export interface ReviewQuestion {
   japanese: string
   type: 'radical' | 'kanji' | 'vocabulary'
   level: number
+  /** WaniKani SRS stage number (0–9) and its name, e.g. 3 / "Apprentice III". */
+  srsStage: number
+  stageName: string
   /** How many times this exact task was already answered wrong. */
   wrongSoFar: number
 }
@@ -80,6 +84,8 @@ export class ReviewFlow {
       japanese: subject.japanese,
       type: subjectTypeOf(subject),
       level: subject.level,
+      srsStage: task.item.srsStage ?? 0,
+      stageName: stageName((task.item.srsStage ?? 0) as SrsStage),
       wrongSoFar: task.task === 'meaning' ? wrongs.meaning : wrongs.reading,
     }
   }

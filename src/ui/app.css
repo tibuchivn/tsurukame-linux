@@ -9,6 +9,10 @@
   --ok: #35c07a;
   --warn: #f0b429;
   --jp-scale: 1;
+  /* WaniKani subject colours: radicals blue, kanji pink, vocabulary purple. */
+  --type-radical: #00aaff;
+  --type-kanji: #ff00aa;
+  --type-vocabulary: #aa00ff;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 

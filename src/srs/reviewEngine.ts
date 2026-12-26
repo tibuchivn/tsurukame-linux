@@ -9,6 +9,8 @@ export interface EngineItem {
   subjectId: number
   /** Both tasks for kanji/vocabulary, meaning only for radicals. */
   tasks: TaskType[]
+  /** WaniKani `srs_stage` at the time the session started (for the SRS label). */
+  srsStage?: number
 }
 
 export interface EngineTask {

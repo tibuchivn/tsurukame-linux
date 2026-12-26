@@ -857,6 +857,7 @@ export class Session {
       assignmentId: entry.assignmentId,
       subjectId: entry.subjectId,
       tasks: entry.primaryReading === undefined ? ['meaning'] : ['meaning', 'reading'],
+      srsStage: entry.srsStage,
     }))
 
     this.reviewFlow = new ReviewFlow({

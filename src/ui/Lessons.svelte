@@ -205,7 +205,7 @@
                 <span class="muted jp"> · {entry.primaryReading}</span>
               {/if}
               <br />
-              <span class="muted">{entry.type} · L{entry.level}</span>
+              <span class="muted">{entry.type} · {$t('common.level')} {entry.level}</span>
             </span>
             <span class="row-actions">
               <button class="secondary" on:click={() => onOpenSubject(entry.subjectId)}>
@@ -223,8 +223,11 @@
 {/if}
 
 {#if phase === 'teach' && detail}
-  <section class="card teach">
-    <p class="muted">{detail.type} · {$t('common.level')} {detail.level}</p>
+  <section class="card teach {detail.type}">
+    <p class="muted meta">
+      {detail.type} · {$t('common.level')} {detail.level}{#if detail.assignment?.stageName}
+        · {detail.assignment.stageName}{/if}
+    </p>
     <p class="jp hero">
       {#if detail.type === 'radical' && detail.characterImageUrl}
         <img src={detail.characterImageUrl} alt={detail.meanings[0] ?? ''} />
@@ -259,11 +262,15 @@
 {/if}
 
 {#if phase === 'quiz' && detail}
-  <section class="card quiz">
+  <section class="card quiz {detail.type}">
     <p class="muted">
       {$t(taskType === 'meaning' ? 'reviews.question' : 'reviews.questionReading')}
     </p>
     <p class="jp hero small">{detail.japanese}</p>
+    <p class="muted meta">
+      {detail.type} · {$t('common.level')} {detail.level}{#if detail.assignment?.stageName}
+        · {detail.assignment.stageName}{/if}
+    </p>
 
     <form on:submit|preventDefault={submit}>
       <input
@@ -351,6 +358,28 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 0.4rem;
+    border-left: 6px solid var(--type-color, var(--panel-2));
+    background: color-mix(in srgb, var(--type-color, var(--panel)) 13%, var(--panel));
+  }
+
+  .teach.radical,
+  .quiz.radical {
+    --type-color: var(--type-radical);
+  }
+
+  .teach.kanji,
+  .quiz.kanji {
+    --type-color: var(--type-kanji);
+  }
+
+  .teach.vocabulary,
+  .quiz.vocabulary {
+    --type-color: var(--type-vocabulary);
+  }
+
+  .meta {
+    color: var(--type-color, var(--muted));
+    margin: 0;
   }
 
   .hero {

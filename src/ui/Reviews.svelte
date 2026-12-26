@@ -285,14 +285,16 @@
     </p>
   </div>
   <div class="actions">
-    <button class="secondary" on:click={undo} disabled={busy}>Undo</button>
+    <button class="secondary" on:click={undo} disabled={busy}>{$t('reviews.undo')}</button>
     {#if state?.canOverride}
       <button class="secondary" on:click={overrideAnswer} disabled={busy}>{$t('reviews.wasRight')}</button>
     {/if}
     {#if paused}
       <button class="primary next" on:click={next} disabled={busy}>{$t('reviews.next')} →</button>
     {/if}
-    <button class="secondary" on:click={wrapUp} disabled={busy || state?.wrappingUp}>Wrap up</button>
+    <button class="secondary" on:click={wrapUp} disabled={busy || state?.wrappingUp}>
+      {$t('reviews.wrapUpNow')}
+    </button>
     <button class="secondary" on:click={quit}>{$t('reviews.quit')}</button>
   </div>
 </header>
@@ -323,18 +325,18 @@
       <h3>{$t('reviews.wrongList')}</h3>
       <ul class="wrongs">
         {#each summary.wrongCounts as wrong}
-          <li>assignment {wrong.assignmentId} · {wrong.task} · {wrong.count}×</li>
+          <li>{$t('reviews.wrongItem', { id: wrong.assignmentId, task: wrong.task, count: wrong.count })}</li>
         {/each}
       </ul>
     {/if}
-    <button on:click={onBack}>Về dashboard</button>
+    <button on:click={onBack}>{$t('reviews.backToDashboard')}</button>
   </section>
 {:else if state?.question}
   <div class="progress">
     <span style="width: {(state.completed / Math.max(1, state.total)) * 100}%"></span>
   </div>
 
-  <section class="card quiz">
+  <section class="card quiz {state.question.type}">
     <p class="muted">
       {$t(state.question.taskType === 'meaning' ? 'reviews.question' : 'reviews.questionReading')}
       {#if state.question.wrongSoFar > 0}
@@ -342,7 +344,9 @@
       {/if}
     </p>
     <p class="jp hero">{state.question.japanese}</p>
-    <p class="muted">{state.question.type} · L{state.question.level}</p>
+    <p class="muted meta">
+      {state.question.type} · {$t('common.level')} {state.question.level} · {state.question.stageName}
+    </p>
 
     {#if paused}
       <p class="muted">{feedback || $t('reviews.nextHint')}</p>
@@ -435,6 +439,25 @@
     display: flex;
     flex-direction: column;
     align-items: flex-start;
+    border-left: 6px solid var(--type-color, var(--panel-2));
+    background: color-mix(in srgb, var(--type-color, var(--panel)) 13%, var(--panel));
+  }
+
+  .quiz.radical {
+    --type-color: var(--type-radical);
+  }
+
+  .quiz.kanji {
+    --type-color: var(--type-kanji);
+  }
+
+  .quiz.vocabulary {
+    --type-color: var(--type-vocabulary);
+  }
+
+  .meta {
+    color: var(--type-color, var(--muted));
+    margin: 0.15rem 0 0;
   }
 
   .hero {

@@ -255,6 +255,10 @@ describe('Session.reviewOverride', () => {
     const subject = await session()
     subject.startReview()
     expect(subject.reviewState()).toMatchObject({ answered: 0, correct: 0, accuracy: 100 })
+    // The question carries the SRS stage so the UI can show "kanji · Level 1 · Guru I".
+    const question = subject.reviewState().question
+    expect(typeof question?.srsStage).toBe('number')
+    expect(question?.stageName).toMatch(/^(Lesson|Apprentice|Guru|Master|Enlightened|Burned)/)
 
     subject.reviewAnswer('sun')
     expect(subject.reviewState()).toMatchObject({ answered: 1, correct: 1, accuracy: 100 })
