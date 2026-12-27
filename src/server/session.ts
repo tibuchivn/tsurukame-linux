@@ -1123,6 +1123,7 @@ export class Session {
         groupTasks: this.appSettings.groupMeaningReading,
         batchSize: this.appSettings.reviewBatchSize,
         meaningFirst: this.appSettings.meaningFirst,
+        random: this.random,
       },
       subjectOf: (subjectId) => this.subjects.get(subjectId),
       grade: (question, rawAnswer) => this.answer(question.subjectId, question.taskType, rawAnswer),
@@ -1179,7 +1180,8 @@ export class Session {
   }
 
   reviewWrapUp(): ReviewState {
-    return this.requireFlow().wrapUp()
+    // Wrong subjects first, plus the configured number of random subjects not seen yet.
+    return this.requireFlow().wrapUp(this.appSettings.wrapUpExtraItems)
   }
 
   reviewSummary(): ReviewSummary & { missed: MissedItem[] } {

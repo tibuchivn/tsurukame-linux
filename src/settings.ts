@@ -42,6 +42,11 @@ export interface AppSettings {
   fontSize: number
   /** Due-review selection order (iOS: reviewOrder). */
   reviewOrder: ReviewOrder
+  /**
+   * Extra random subjects added to the wrap-up queue on top of the ones answered wrong
+   * (port-only; the iOS app ends as soon as the current batch is done). Clamped 0..50.
+   */
+  wrapUpExtraItems: number
   /** Interface language (not an iOS setting — the port ships two locales). */
   uiLocale: UiLocale
 }
@@ -62,6 +67,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   blurContextSentences: true,
   fontSize: 1,
   reviewOrder: 'random',
+  wrapUpExtraItems: 5,
   uiLocale: 'vi',
 }
 
@@ -71,6 +77,8 @@ export const MIN_LESSON_BATCH = 1
 export const MAX_LESSON_BATCH = 15
 export const MIN_ITEMS_LIMIT = 1
 export const MAX_ITEMS_LIMIT = 100
+export const MIN_WRAP_UP_EXTRA = 0
+export const MAX_WRAP_UP_EXTRA = 50
 export const MIN_FONT_SIZE = 0.8
 export const MAX_FONT_SIZE = 2
 
@@ -147,6 +155,14 @@ export function normalizeSettings(raw: unknown): AppSettings {
     blurContextSentences: bool(source.blurContextSentences, DEFAULT_SETTINGS.blurContextSentences),
     fontSize: clamp(source.fontSize, MIN_FONT_SIZE, MAX_FONT_SIZE, DEFAULT_SETTINGS.fontSize),
     reviewOrder: source.reviewOrder === 'level' ? 'level' : 'random',
+    wrapUpExtraItems: Math.trunc(
+      clamp(
+        source.wrapUpExtraItems,
+        MIN_WRAP_UP_EXTRA,
+        MAX_WRAP_UP_EXTRA,
+        DEFAULT_SETTINGS.wrapUpExtraItems,
+      ),
+    ),
     uiLocale: source.uiLocale === 'en' ? 'en' : 'vi',
   }
 }

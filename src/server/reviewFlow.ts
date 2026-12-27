@@ -35,6 +35,8 @@ export interface ReviewState {
   wrappingUp: boolean
   /** "I was right" is available: the previous answer was a first-attempt wrong. */
   canOverride: boolean
+  /** Subjects left in the wrap-up queue while wrapping up (0 otherwise). */
+  wrapUpLeft: number
   /** Answers graded so far, how many were right, and the live percentage. */
   answered: number
   correct: number
@@ -45,7 +47,12 @@ export interface ReviewState {
 export interface ReviewFlowOptions {
   items: EngineItem[]
   /** Passed straight to the engine (groupMeaningReading / reviewBatchSize / meaningFirst). */
-  engineOptions?: { groupTasks?: boolean; batchSize?: number; meaningFirst?: boolean }
+  engineOptions?: {
+    groupTasks?: boolean
+    batchSize?: number
+    meaningFirst?: boolean
+    random?: () => number
+  }
   /** Subject lookup for rendering the question. */
   subjectOf: (subjectId: number) => ParsedSubject | undefined
   /** Grades one answer through the ported AnswerChecker. */
@@ -102,6 +109,7 @@ export class ReviewFlow {
       remaining: this.engine.remaining,
       finished: this.engine.isFinished,
       wrappingUp: this.engine.isWrappingUp,
+      wrapUpLeft: this.engine.wrapUpLeft,
       canOverride: this.engine.canOverride(),
       answered: this.engine.answeredCount,
       correct: this.engine.correctCount,
@@ -145,8 +153,8 @@ export class ReviewFlow {
     return { state: this.state(), overridden: applied }
   }
 
-  wrapUp(): ReviewState {
-    this.engine.wrapUp()
+  wrapUp(extraItems = 0): ReviewState {
+    this.engine.wrapUp(extraItems)
     return this.state()
   }
 

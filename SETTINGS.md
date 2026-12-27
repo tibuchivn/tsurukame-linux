@@ -14,6 +14,7 @@ the iOS `UserDefaults`), validated and clamped in `src/settings.ts`, and applied
 | `prioritizeCurrentLevel` | `src/server/session.ts` (queue / review options) |
 | `lessonOrder` | `src/server/session.ts` (queue / review options) |
 | `lessonBatchSize` | `src/server/session.ts` / `src/settings.ts` (clamped in settings) |
+| `wrapUpExtraItems` (port-only) | `src/server/session.ts`: random subjects added to the wrap-up queue (default 5, 0..50) |
 | `reviewOrder` | `src/server/session.ts`: `random` (default, like iOS) shuffles the due queue; `level` keeps level/subject order |
 | `reviewBatchSize` | `src/server/session.ts` (review engine options) |
 | `reviewItemsLimit` | `src/server/session.ts` (review engine options) |

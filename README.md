@@ -85,7 +85,9 @@ Environment: `PORT` (default 8787), `UI_ROOT` (`dist/ui`), `TSURUKAME_DB`
 - Meaning and reading are two tasks per vocabulary/kanji (radicals: meaning only). A wrong
   task is re-queued and comes back before the session ends.
 - **Wrap up** stops new subjects from coming in, but first finishes the subject in hand and
-  re-asks every subject that was answered wrong in this session, then ends.
+  re-asks every subject that was answered wrong in this session, plus `wrapUpExtraItems`
+  (default 5, set in Settings) random subjects not seen yet. While wrapping up the header
+  counts those subjects down (`wrap up · 3 left`) and the session ends when it reaches 0.
 - The answer box is cleared on every submit; a wrong answer **pauses** the session — the
   question stays, the form hides, and the action row offers `Undo · I was right · Next → ·
   Wrap up · Quit`.

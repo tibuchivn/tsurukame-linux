@@ -72,6 +72,7 @@ export interface AppSettings {
   blurContextSentences: boolean
   fontSize: number
   reviewOrder: 'random' | 'level'
+  wrapUpExtraItems: number
   uiLocale: 'vi' | 'en'
 }
 
@@ -213,6 +214,7 @@ export interface ReviewState {
   remaining: number
   finished: boolean
   wrappingUp: boolean
+  wrapUpLeft?: number
   canOverride?: boolean
   answered?: number
   correct?: number

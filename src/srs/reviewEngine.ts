@@ -46,6 +46,9 @@ export class ReviewEngine {
   private history: HistoryEntry[] = []
   private currentTask: EngineTask | null = null
   private wrappingUp = false
+  /** The subjects that make up the wrap-up queue (hand + answered-wrong + the random extras). */
+  private wrapUpItems: Set<number> = new Set()
+  private readonly random: () => number
   private tasksAnswered = 0
   private tasksCorrect = 0
   /** iOS `lastMarkAnswerWasFirstTime`: only a first-attempt wrong answer can be overridden. */
@@ -58,10 +61,17 @@ export class ReviewEngine {
   constructor(
     items: EngineItem[],
     onItemComplete: (item: EngineItem, wrongs: { meaning: number; reading: number }) => void | Promise<void> = () => {},
-    options: { groupTasks?: boolean; batchSize?: number; meaningFirst?: boolean } = {},
+    options: {
+      groupTasks?: boolean
+      batchSize?: number
+      meaningFirst?: boolean
+      /** Injectable RNG for the random subjects added on wrap-up, for tests. */
+      random?: () => number
+    } = {},
   ) {
     this.items = items
     this.onItemComplete = onItemComplete
+    this.random = options.random ?? Math.random
 
     // iOS semantics: `meaningFirst` fixes the order inside a subject, and
     // `groupMeaningReading` decides whether both tasks of a subject are asked
@@ -121,6 +131,20 @@ export class ReviewEngine {
 
   get isWrappingUp(): boolean {
     return this.wrappingUp
+  }
+
+  /** Subjects still to finish in the wrap-up queue; 0 when not wrapping up. */
+  get wrapUpLeft(): number {
+    if (!this.wrappingUp) {
+      return 0
+    }
+    let left = 0
+    for (const index of this.wrapUpItems) {
+      if (!this.completedItems.has(index)) {
+        left += 1
+      }
+    }
+    return left
   }
 
   /** True once every task is answered (or wrap-up ended the session). */
@@ -271,10 +295,11 @@ export class ReviewEngine {
   /**
    * Stop introducing new subjects, but first finish what this session already touched: the
    * subject in hand and every subject that was answered wrong (its wrong task comes back
-   * until it is answered right). Subjects not seen yet are dropped.
-   * Returns how many subjects are still kept in the queue.
+   * until it is answered right). `extraItems` more subjects are then picked at random from
+   * the ones not seen yet and added to the wrap-up queue. Everything else is dropped.
+   * Returns how many subjects are in the wrap-up queue.
    */
-  wrapUp(): number {
+  wrapUp(extraItems = 0): number {
     this.wrappingUp = true
     const keep = new Set<number>()
     if (this.currentTask !== null) {
@@ -290,6 +315,17 @@ export class ReviewEngine {
         keep.add(index)
       }
     }
+    const candidates = this.items
+      .map((_, index) => index)
+      .filter((index) => !keep.has(index) && !this.completedItems.has(index))
+    let remaining = Math.max(0, Math.trunc(extraItems))
+    while (remaining > 0 && candidates.length > 0) {
+      const pick = Math.floor(this.random() * candidates.length)
+      keep.add(candidates[pick]!)
+      candidates.splice(pick, 1)
+      remaining -= 1
+    }
+    this.wrapUpItems = keep
     this.queue = this.queue.filter(
       (task) => keep.has(task.itemIndex) && !this.doneTasks.has(this.taskKey(task)),
     )

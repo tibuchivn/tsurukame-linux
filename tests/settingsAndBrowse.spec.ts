@@ -109,6 +109,16 @@ describe('settings', () => {
     expect(normalizeSettings({})).toEqual(DEFAULT_SETTINGS)
   })
 
+  it('defaults wrap-up extras to 5 and clamps them to 0..50', () => {
+    expect(DEFAULT_SETTINGS.wrapUpExtraItems).toBe(5)
+    expect(normalizeSettings({}).wrapUpExtraItems).toBe(5)
+    expect(normalizeSettings({ wrapUpExtraItems: 12 }).wrapUpExtraItems).toBe(12)
+    expect(normalizeSettings({ wrapUpExtraItems: 0 }).wrapUpExtraItems).toBe(0)
+    expect(normalizeSettings({ wrapUpExtraItems: 999 }).wrapUpExtraItems).toBe(50)
+    expect(normalizeSettings({ wrapUpExtraItems: -4 }).wrapUpExtraItems).toBe(0)
+    expect(normalizeSettings({ wrapUpExtraItems: 'many' }).wrapUpExtraItems).toBe(5)
+  })
+
   it('clamps numeric fields and rejects unknown subject types', () => {
     const normalized = normalizeSettings({
       reviewBatchSize: 99,

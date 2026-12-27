@@ -439,7 +439,11 @@
     <h1>{$t('dashboard.queueReviews')}</h1>
     <p class="muted">
       {#if state}
-        {$t('reviews.progress', { done: state.completed, total: state.total, left: state.remaining })}
+        {#if state.wrappingUp}
+          {$t('reviews.wrapUpLeft', { left: state.wrapUpLeft ?? 0 })}
+        {:else}
+          {$t('reviews.progress', { done: state.completed, total: state.total, left: state.remaining })}
+        {/if}
         {#if state.answered !== undefined && state.answered > 0}
           · {$t('reviews.liveAccuracy', {
             correct: state.correct ?? 0,
@@ -447,7 +451,6 @@
             accuracy: state.accuracy ?? 100,
           })}
         {/if}
-        {#if state.wrappingUp}· {$t('reviews.wrapUp')}{/if}
       {:else}
         {$t('reviews.preparing')}
       {/if}

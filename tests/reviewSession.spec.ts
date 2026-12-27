@@ -107,6 +107,44 @@ describe('ReviewEngine', () => {
     expect(engine.completed).toBe(2)
   })
 
+  it('wrap up adds random unseen subjects and counts them down', () => {
+    const many: EngineItem[] = Array.from({ length: 8 }, (_, index) => ({
+      assignmentId: index + 1,
+      subjectId: 100 + index,
+      tasks: ['meaning'],
+    }))
+    const engine = new ReviewEngine(many, undefined, { random: () => 0 })
+    expect(engine.wrapUpLeft).toBe(0)
+
+    // The subject in hand plus two random subjects from the seven not seen yet.
+    engine.wrapUp(2)
+    expect(engine.wrapUpLeft).toBe(3)
+    engine.answer(true)
+    expect(engine.wrapUpLeft).toBe(2)
+    engine.answer(true)
+    expect(engine.wrapUpLeft).toBe(1)
+    engine.answer(true)
+    expect(engine.wrapUpLeft).toBe(0)
+    expect(engine.isFinished).toBe(true)
+    expect(engine.completed).toBe(3)
+    // 0 is the subject already in hand, then the two picked with rng() = 0.
+    expect(engine.summary()).toMatchObject({ total: 8, reviewed: 3 })
+  })
+
+  it('wrap up never picks a subject that is already complete, and never more than exist', () => {
+    const two: EngineItem[] = [
+      { assignmentId: 1, subjectId: 440, tasks: ['meaning'] },
+      { assignmentId: 2, subjectId: 2460, tasks: ['meaning'] },
+    ]
+    const engine = new ReviewEngine(two, undefined, { random: () => 0 })
+    engine.answer(true) // item 1 done
+    engine.wrapUp(5) // asks for more than is left
+    expect(engine.wrapUpLeft).toBe(1)
+    engine.answer(true)
+    expect(engine.isFinished).toBe(true)
+    expect(engine.completed).toBe(2)
+  })
+
   it('reports accuracy and wrong counts in the summary', () => {
     const engine = new ReviewEngine(items())
     engine.answer(false) // wrong
@@ -170,6 +208,20 @@ describe('Session review flow (demo data)', () => {
     expect(state.total).toBe(5)
     expect(state.question).not.toBeNull()
     expect(state.finished).toBe(false)
+  })
+
+  it('adds the configured number of random subjects on wrap up', async () => {
+    const session = new Session({
+      demo: true,
+      settings: { reviewOrder: 'level', wrapUpExtraItems: 2 },
+      random: () => 0,
+    })
+    await session.login('demo')
+    session.startReview()
+    const wrapped = session.reviewWrapUp()
+    expect(wrapped.wrappingUp).toBe(true)
+    // The subject in hand plus the two configured extras.
+    expect(wrapped.wrapUpLeft).toBe(3)
   })
 
   it('grades answers through the ported checker and records wrong counts', async () => {

@@ -165,6 +165,17 @@
       </select>
     </label>
     <label class="setting">
+      {$t('settings.wrapUpExtra')}
+      <input
+        class="number"
+        type="number"
+        min="0"
+        max="50"
+        value={settings.wrapUpExtraItems}
+        on:change={(e) => update({ wrapUpExtraItems: Number(e.currentTarget.value) })}
+      />
+    </label>
+    <label class="setting">
       <input type="checkbox" checked={settings.exactMatch} on:change={(e) => toggle('exactMatch', e)} />
       {$t('settings.exactMatch')}
     </label>
