@@ -198,6 +198,7 @@ describe('session persistence and offline behaviour', () => {
       dbPath,
       settingsPath,
       fetchImpl: mockApi({ failWrites: true }).fetchImpl,
+      settings: { reviewOrder: 'level' },
     })
     await offline.login('token')
     offline.startReview()

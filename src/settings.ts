@@ -61,7 +61,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   playAudioAutomatically: false,
   blurContextSentences: true,
   fontSize: 1,
-  reviewOrder: 'level',
+  reviewOrder: 'random',
   uiLocale: 'vi',
 }
 
@@ -146,7 +146,7 @@ export function normalizeSettings(raw: unknown): AppSettings {
     ),
     blurContextSentences: bool(source.blurContextSentences, DEFAULT_SETTINGS.blurContextSentences),
     fontSize: clamp(source.fontSize, MIN_FONT_SIZE, MAX_FONT_SIZE, DEFAULT_SETTINGS.fontSize),
-    reviewOrder: source.reviewOrder === 'random' ? 'random' : DEFAULT_SETTINGS.reviewOrder,
+    reviewOrder: source.reviewOrder === 'level' ? 'level' : 'random',
     uiLocale: source.uiLocale === 'en' ? 'en' : 'vi',
   }
 }

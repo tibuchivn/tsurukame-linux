@@ -171,6 +171,18 @@ export interface SessionOptions {
   settingsPath?: string
   /** Injectable fetch, for tests. */
   fetchImpl?: typeof fetch
+  /** Injectable RNG for the random review order, for tests. */
+  random?: () => number
+}
+
+/** Fisher–Yates, the same as Swift's `Array.shuffle()`: in place on a copy, unbiased. */
+export function shuffle<T>(list: T[], random: () => number): T[] {
+  const copy = [...list]
+  for (let index = copy.length - 1; index > 0; index -= 1) {
+    const swap = Math.floor(random() * (index + 1))
+    ;[copy[index], copy[swap]] = [copy[swap] as T, copy[index] as T]
+  }
+  return copy
 }
 
 /** True when the query appears in the kanji, slug, meaning or any reading. */
@@ -191,6 +203,7 @@ export class Session {
   private assignments = new Map<number, Assignment>()
   private studyMaterials = new Map<number, StudyMaterial>()
   private readonly demo: boolean
+  private readonly random: () => number
   private appSettings: AppSettings
   private readonly settingsFile: string
   private store?: CatalogStore
@@ -210,6 +223,7 @@ export class Session {
       ...(options.settings ?? {}),
     })
     this.fetchImpl = options.fetchImpl
+    this.random = options.random ?? Math.random
 
     if (options.dbPath !== undefined) {
       this.store = new CatalogStore(options.dbPath)
@@ -993,7 +1007,7 @@ export class Session {
     const due = this.queue('reviews')
     const ordered =
       this.appSettings.reviewOrder === 'random'
-        ? [...due].sort(() => Math.random() - 0.5)
+        ? shuffle(due, this.random)
         : [...due].sort(
             (left, right) => left.level - right.level || left.subjectId - right.subjectId,
           )

@@ -79,8 +79,12 @@ Biến môi trường: `PORT` (mặc định 8787), `UI_ROOT` (`dist/ui`), `TSUR
 
 ## Luồng review hoạt động thế nào
 
+- Hàng đợi được trộn ngẫu nhiên mỗi đầu phiên, giống app iOS (`reviewOrder` mặc định là
+  `random`; chọn `level` trong Cài đặt nếu muốn thứ tự cố định).
 - Mỗi từ vựng/kanji có 2 task meaning và reading (radical chỉ meaning). Task sai được đưa lại
   hàng đợi và quay lại trước khi phiên kết thúc.
+- **Kết thúc sớm (Wrap up)** không nhận thêm từ mới, nhưng hoàn tất từ đang làm và hỏi lại mọi
+  từ đã bị trả lời sai trong phiên rồi mới đóng phiên.
 - Ô trả lời luôn được xoá sau mỗi lần gửi; trả lời sai thì phiên **dừng lại**: câu hỏi giữ
   nguyên, form ẩn, hàng nút thành `Hoàn tác · Tôi đã đúng · Next → · Kết thúc sớm · Thoát`.
 - Tiến độ được gửi **theo từng mục**: một `POST /reviews` khi cả hai task của từ đó xong (số

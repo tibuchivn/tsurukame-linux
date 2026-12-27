@@ -14,7 +14,7 @@ the iOS `UserDefaults`), validated and clamped in `src/settings.ts`, and applied
 | `prioritizeCurrentLevel` | `src/server/session.ts` (queue / review options) |
 | `lessonOrder` | `src/server/session.ts` (queue / review options) |
 | `lessonBatchSize` | `src/server/session.ts` / `src/settings.ts` (clamped in settings) |
-| `reviewOrder` | `src/server/session.ts` (review engine options) |
+| `reviewOrder` | `src/server/session.ts`: `random` (default, like iOS) shuffles the due queue; `level` keeps level/subject order |
 | `reviewBatchSize` | `src/server/session.ts` (review engine options) |
 | `reviewItemsLimit` | `src/server/session.ts` (review engine options) |
 | `groupMeaningReading` | `src/server/session.ts` (review engine options) |

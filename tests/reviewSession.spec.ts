@@ -1,7 +1,8 @@
 // Review engine rules + the session wiring that grades answers and sends progress.
 import { describe, expect, it } from 'vitest'
 
-import { Session } from '../src/server/session.js'
+import { Session, shuffle } from '../src/server/session.js'
+import { DEFAULT_SETTINGS } from '../src/settings.js'
 import { ReviewEngine, type EngineItem } from '../src/srs/reviewEngine.js'
 
 function items(): EngineItem[] {
@@ -69,6 +70,43 @@ describe('ReviewEngine', () => {
     expect(engine.summary()).toMatchObject({ total: 2, reviewed: 1, remaining: 1 })
   })
 
+  it('wrap up re-asks the subjects answered wrong before ending', () => {
+    const three: EngineItem[] = [
+      { assignmentId: 1, subjectId: 440, tasks: ['meaning'] },
+      { assignmentId: 2, subjectId: 2460, tasks: ['meaning'] },
+      { assignmentId: 3, subjectId: 4400, tasks: ['meaning'] },
+    ]
+    const engine = new ReviewEngine(three)
+    engine.answer(false) // 1 wrong -> back of the queue, current moves to 2
+    expect(engine.current()).toMatchObject({ item: { assignmentId: 2 } })
+
+    engine.wrapUp()
+    // 3 was never seen: dropped. 2 (in hand) and 1 (answered wrong) stay.
+    engine.answer(true) // 2 right
+    expect(engine.current()).toMatchObject({ item: { assignmentId: 1 }, task: 'meaning' })
+    engine.answer(true) // 1 right the second time
+    expect(engine.isFinished).toBe(true)
+    expect(engine.completed).toBe(2)
+    expect(engine.summary()).toMatchObject({ total: 3, reviewed: 2, remaining: 1 })
+  })
+
+  it('keeps re-asking during wrap up until the wrong task is right', () => {
+    const engine = new ReviewEngine([
+      { assignmentId: 1, subjectId: 440, tasks: ['meaning'] },
+      { assignmentId: 2, subjectId: 2460, tasks: ['meaning'] },
+    ])
+    engine.answer(false) // 1 wrong
+    engine.wrapUp()
+    engine.answer(true) // 2 right, in hand when wrapping up
+    expect(engine.current()).toMatchObject({ item: { assignmentId: 1 } })
+    engine.answer(false) // still wrong: comes back
+    expect(engine.current()).toMatchObject({ item: { assignmentId: 1 } })
+    expect(engine.isFinished).toBe(false)
+    engine.answer(true)
+    expect(engine.isFinished).toBe(true)
+    expect(engine.completed).toBe(2)
+  })
+
   it('reports accuracy and wrong counts in the summary', () => {
     const engine = new ReviewEngine(items())
     engine.answer(false) // wrong
@@ -82,9 +120,46 @@ describe('ReviewEngine', () => {
   })
 })
 
+describe('review order', () => {
+  it('shuffle is a permutation and is not the identity', () => {
+    let seed = 42
+    const rng = (): number => {
+      seed = (seed * 1664525 + 1013904223) % 4294967296
+      return seed / 4294967296
+    }
+    const input = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    const output = shuffle(input, rng)
+    expect([...output].sort((a, b) => a - b)).toEqual(input)
+    expect(output).not.toEqual(input)
+    // The input array is left alone.
+    expect(input).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+  })
+
+  it('defaults to random, like the iOS app', () => {
+    expect(DEFAULT_SETTINGS.reviewOrder).toBe('random')
+  })
+
+  it('shuffles the due queue when reviewOrder is random', async () => {
+    const firsts = new Set<string>()
+    for (let seed = 1; seed <= 12; seed += 1) {
+      let state = seed
+      const rng = (): number => {
+        state = (state * 1103515245 + 12345) % 2147483648
+        return state / 2147483648
+      }
+      const session = new Session({ demo: true, settings: { reviewOrder: 'random' }, random: rng })
+      await session.login('demo')
+      firsts.add(session.startReview().question?.japanese ?? '')
+    }
+    // Not the fixed level order: more than one subject can come first.
+    expect(firsts.size).toBeGreaterThan(1)
+  })
+})
+
 describe('Session review flow (demo data)', () => {
+  // Level order: these tests read the queue positionally. Random order has its own tests.
   async function demoSession(): Promise<Session> {
-    const session = new Session({ demo: true })
+    const session = new Session({ demo: true, settings: { reviewOrder: 'level' } })
     await session.login('demo')
     return session
   }
@@ -220,7 +295,7 @@ describe('ReviewEngine override ("I was right")', () => {
 
 describe('Session.reviewOverride', () => {
   async function session(): Promise<Session> {
-    const instance = new Session({ demo: true })
+    const instance = new Session({ demo: true, settings: { reviewOrder: 'level' } })
     await instance.login('demo')
     return instance
   }
@@ -281,7 +356,7 @@ describe('Session.reviewOverride', () => {
 
   it('records wrong answers for the dashboard', async () => {
     // A real (in-memory) cache is needed: without a store there is nowhere to keep them.
-    const subject = new Session({ demo: true, dbPath: ':memory:' })
+    const subject = new Session({ demo: true, dbPath: ':memory:', settings: { reviewOrder: 'level' } })
     await subject.login('demo')
     subject.startReview()
     subject.reviewAnswer('moonfull') // 日 meaning: wrong

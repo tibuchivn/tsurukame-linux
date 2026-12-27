@@ -46,7 +46,6 @@ export class ReviewEngine {
   private history: HistoryEntry[] = []
   private currentTask: EngineTask | null = null
   private wrappingUp = false
-  private wrappedItemIndex: number | null = null
   private tasksAnswered = 0
   private tasksCorrect = 0
   /** iOS `lastMarkAnswerWasFirstTime`: only a first-attempt wrong answer can be overridden. */
@@ -182,20 +181,6 @@ export class ReviewEngine {
   }
 
   private advance(): void {
-    if (this.wrappingUp) {
-      // Wrap-up finishes the subject in hand, then stops without introducing new ones.
-      const wrappedIndex = this.wrappedItemIndex
-      this.currentTask =
-        wrappedIndex === null
-          ? null
-          : (this.queue.find(
-              (task) => task.itemIndex === wrappedIndex && !this.doneTasks.has(this.taskKey(task)),
-            ) ?? null)
-      if (this.currentTask !== null) {
-        this.queue = this.queue.filter((task) => task !== this.currentTask)
-      }
-      return
-    }
     this.currentTask = this.queue.shift() ?? null
   }
 
@@ -283,11 +268,32 @@ export class ReviewEngine {
     return completed
   }
 
-  /** Stop introducing new subjects; finish the subject currently being asked. */
+  /**
+   * Stop introducing new subjects, but first finish what this session already touched: the
+   * subject in hand and every subject that was answered wrong (its wrong task comes back
+   * until it is answered right). Subjects not seen yet are dropped.
+   * Returns how many subjects are still kept in the queue.
+   */
   wrapUp(): number {
     this.wrappingUp = true
-    this.wrappedItemIndex = this.currentTask?.itemIndex ?? null
-    return this.currentTask === null ? 0 : 1
+    const keep = new Set<number>()
+    if (this.currentTask !== null) {
+      keep.add(this.currentTask.itemIndex)
+    }
+    for (const [key, count] of this.wrongs.entries()) {
+      if (count <= 0) {
+        continue
+      }
+      const assignmentId = Number(key.split(':')[0])
+      const index = this.items.findIndex((item) => item.assignmentId === assignmentId)
+      if (index >= 0) {
+        keep.add(index)
+      }
+    }
+    this.queue = this.queue.filter(
+      (task) => keep.has(task.itemIndex) && !this.doneTasks.has(this.taskKey(task)),
+    )
+    return keep.size
   }
 
   summary(): ReviewSummary {

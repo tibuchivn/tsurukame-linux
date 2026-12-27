@@ -126,7 +126,7 @@ describe('settings', () => {
     expect(normalized.fontSize).toBe(2)
     // A partial/unknown lesson order falls back to the default ordering.
     expect(normalized.lessonOrder).toEqual(DEFAULT_SETTINGS.lessonOrder)
-    expect(normalized.reviewOrder).toBe('level')
+    expect(normalized.reviewOrder).toBe('random')
     // Non-boolean values keep the default instead of being coerced.
     expect(normalized.exactMatch).toBe(DEFAULT_SETTINGS.exactMatch)
   })
@@ -193,7 +193,11 @@ describe('session uses the settings', () => {
   })
 
   it('caps a session at reviewItemsLimit', async () => {
-    const session = await sessionWith({ reviewItemsLimitEnabled: true, reviewItemsLimit: 1 })
+    const session = await sessionWith({
+      reviewItemsLimitEnabled: true,
+      reviewItemsLimit: 1,
+      reviewOrder: 'level',
+    })
     const state = session.startReview()
     // `total` counts subjects, so the cap of 1 gives exactly one subject.
     expect(state.total).toBe(1)
