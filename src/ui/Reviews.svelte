@@ -6,6 +6,7 @@
     api,
     type AnswerResult,
     type FormattedSegment,
+    type ReviewQuestion,
     type ReviewState,
     type ReviewSummary,
   } from './api'
@@ -46,8 +47,71 @@
   /** subjectId -> Hán Việt from the bundled dictionary (local lookup, no network). */
   let hanviet: Record<number, { han: string | null; reading: string | null }> = {}
 
+  /** One kanji of the answered word, with its Hán Việt (local dictionary). */
+  type KanjiHint = { char: string; han: string | null }
+
   /** The word that was just answered correctly, shown under the next question. */
-  let lastWord: { japanese: string; reading: string | null; han: string | null } | null = null
+  let lastWord: {
+    japanese: string
+    reading: string | null
+    han: string | null
+    meaning: string | null
+    kanji: KanjiHint[]
+  } | null = null
+
+  /** char -> Hán Việt, so a kanji is looked up once per session. */
+  let kanjiHan: Record<string, string | null> = {}
+
+  const KANJI = /^[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]$/
+
+  async function hanOfChar(char: string): Promise<string | null> {
+    if (char in kanjiHan) {
+      return kanjiHan[char]
+    }
+    let han: string | null = null
+    try {
+      han = (await api.hanViet(char)).han
+    } catch {
+      // Missing dictionary entry: the line simply omits the Hán Việt.
+    }
+    kanjiHan = { ...kanjiHan, [char]: han }
+    return han
+  }
+
+  /**
+   * Builds the strip shown under the next question. For a vocabulary that ends its tasks it
+   * also collects the word's primary meaning and each kanji with its Hán Việt, so the strip
+   * reads:   word · reading · Meaning / Kanji / 関 - QUAN / 心 - TÂM
+   */
+  async function buildLastWord(asked: ReviewQuestion): Promise<void> {
+    await preloadHan(asked.subjectId, asked.japanese)
+    const entry = hanviet[asked.subjectId]
+    let meaning: string | null = null
+    const kanji: KanjiHint[] = []
+    if (asked.type === 'vocabulary') {
+      try {
+        const detail = await api.subject(asked.subjectId)
+        meaning = detail.meanings[0] ?? null
+        const seen = new Set<string>()
+        for (const component of detail.components) {
+          if (!KANJI.test(component.japanese) || seen.has(component.japanese)) {
+            continue
+          }
+          seen.add(component.japanese)
+          kanji.push({ char: component.japanese, han: await hanOfChar(component.japanese) })
+        }
+      } catch {
+        // No breakdown is fine; fall back to the plain line.
+      }
+    }
+    lastWord = {
+      japanese: asked.japanese,
+      reading: asked.reading ?? entry?.reading ?? null,
+      han: entry?.han ?? null,
+      meaning,
+      kanji,
+    }
+  }
 
   async function preloadHan(subjectId: number, japanese: string): Promise<void> {
     if (hanviet[subjectId] !== undefined) {
@@ -219,19 +283,16 @@
         pending = null
         paused = false
         if (asked !== null) {
-          await preloadHan(asked.subjectId, asked.japanese)
-          const entry = hanviet[asked.subjectId]
           // A right meaning is not the end of the word: its reading question comes next and
           // showing '日 · にち · NHẬT' here would hand over the answer. Only the last task of
-          // the word (its reading, or the sole meaning of a radical) earns the Hán Việt line.
+          // the word (its reading, or the sole meaning of a radical) earns the strip.
           const wordDone = asked.taskType === 'reading' || asked.type === 'radical'
-          lastWord = wordDone
-            ? {
-                japanese: asked.japanese,
-                reading: asked.reading ?? entry?.reading ?? null,
-                han: entry?.han ?? null,
-              }
-            : null
+          if (wordDone) {
+            await buildLastWord(asked)
+          } else {
+            await preloadHan(asked.subjectId, asked.japanese)
+            lastWord = null
+          }
         }
         preloadQuestion(state)
       } else {
@@ -464,11 +525,26 @@
   </section>
 
   {#if lastWord && !paused}
-    <p class="muted last-word">
-      <span class="jp">{lastWord.japanese}</span>
-      {#if lastWord.reading} · <span class="jp">{lastWord.reading}</span>{/if}
-      {#if lastWord.han} · <span class="han">{lastWord.han}</span>{/if}
-    </p>
+    <div class="muted last-word">
+      <p class="last-word-main">
+        <span class="jp">{lastWord.japanese}</span>
+        {#if lastWord.reading} · <span class="jp">{lastWord.reading}</span>{/if}
+        {#if lastWord.kanji.length > 0}
+          {#if lastWord.meaning} · <span class="meaning">{lastWord.meaning}</span>{/if}
+        {:else if lastWord.han}
+          · <span class="han">{lastWord.han}</span>
+        {/if}
+      </p>
+      {#if lastWord.kanji.length > 0}
+        <p class="last-word-label">{$t('reviews.kanji')}</p>
+        {#each lastWord.kanji as kanji (kanji.char)}
+          <p class="last-word-kanji">
+            <span class="jp">{kanji.char}</span>
+            {#if kanji.han} - <span class="han">{kanji.han}</span>{/if}
+          </p>
+        {/each}
+      {/if}
+    </div>
   {/if}
 
   {#if reveal}
@@ -606,7 +682,28 @@
   }
 
   .last-word {
-    margin: 0.6rem 0 0;
+    margin: 0.75rem 0 0;
+    font-size: 1.1rem;
+    line-height: 1.45;
+  }
+
+  .last-word p {
+    margin: 0;
+  }
+
+  .last-word .meaning {
+    color: var(--text);
+  }
+
+  .last-word-label {
+    margin-top: 0.35rem !important;
+    font-size: 0.85rem;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+
+  .last-word-kanji .jp {
+    font-size: 1.25rem;
   }
 
   .correct-answer {
