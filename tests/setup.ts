@@ -9,5 +9,7 @@ import { join } from 'node:path'
 
 const dir = mkdtempSync(join(tmpdir(), 'tsurukame-test-'))
 process.env.TSURUKAME_NO_KEYRING = '1'
+// Never let a test reach Mazii: the remote lookup is off unless a test asks for it.
+process.env.TSURUKAME_NO_MAZII = '1'
 process.env.XDG_CONFIG_HOME = dir
 process.env.TSURUKAME_LOG = join(dir, 'server.log')

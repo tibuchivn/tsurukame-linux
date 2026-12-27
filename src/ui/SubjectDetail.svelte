@@ -67,7 +67,7 @@
 
   async function loadHanViet(word: string): Promise<void> {
     try {
-      hanViet = (await api.hanViet(word)).han
+      hanViet = (await api.hanViet(word, true)).han
     } catch {
       hanViet = null
     }

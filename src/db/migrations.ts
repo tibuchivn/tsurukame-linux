@@ -6,11 +6,11 @@
 // Node's SQLite build has DQS disabled, so those are ported as '' here — same value,
 // stricter literal. Migration semantics are otherwise verbatim.
 //
-// Versions 9..16; a fresh database jumps to INITIAL_SCHEMA_VERSION first, exactly
+// Versions 9..17; a fresh database jumps to INITIAL_SCHEMA_VERSION first, exactly
 // like the original (`if currentVersion == 0 { currentVersion = kInitialSchemaVersion }`).
 
 export const INITIAL_SCHEMA_VERSION = 8
-export const SCHEMA_VERSION = 16
+export const SCHEMA_VERSION = 17
 
 /** Index i holds the migration that upgrades version INITIAL_SCHEMA_VERSION + 1 + i. */
 export const MIGRATIONS: readonly string[] = [
@@ -146,6 +146,16 @@ export const MIGRATIONS: readonly string[] = [
       at INTEGER NOT NULL
     );
     CREATE INDEX idx_mistake_at ON review_mistakes (at);
+  `,
+  // Version 17 — Hán Việt fetched from Mazii's API for words the bundled dictionary lacks.
+  // `han` is '' when Mazii had nothing, so the miss is cached too (with a TTL, see hanViet.ts).
+  `
+    CREATE TABLE hanviet_remote (
+      word TEXT PRIMARY KEY,
+      han TEXT,
+      reading TEXT,
+      fetched_at INTEGER NOT NULL
+    ) WITHOUT ROWID;
   `,
 ]
 

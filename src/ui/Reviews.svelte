@@ -70,7 +70,7 @@
     }
     let han: string | null = null
     try {
-      han = (await api.hanViet(char)).han
+      han = (await api.hanViet(char, true)).han
     } catch {
       // Missing dictionary entry: the line simply omits the Hán Việt.
     }
@@ -84,22 +84,22 @@
    * reads:   word · reading · Meaning / Kanji / 関 - QUAN / 心 - TÂM
    */
   async function buildLastWord(asked: ReviewQuestion): Promise<void> {
-    await preloadHan(asked.subjectId, asked.japanese)
-    const entry = hanviet[asked.subjectId]
+    const entry = await ensureHan(asked.subjectId, asked.japanese)
     let meaning: string | null = null
     const kanji: KanjiHint[] = []
     if (asked.type === 'vocabulary') {
       try {
         const detail = await api.subject(asked.subjectId)
         meaning = detail.meanings[0] ?? null
-        const seen = new Set<string>()
-        for (const component of detail.components) {
-          if (!KANJI.test(component.japanese) || seen.has(component.japanese)) {
-            continue
-          }
-          seen.add(component.japanese)
-          kanji.push({ char: component.japanese, han: await hanOfChar(component.japanese) })
-        }
+        const chars = [
+          ...new Set(
+            detail.components
+              .map((component) => component.japanese)
+              .filter((char) => KANJI.test(char)),
+          ),
+        ]
+        const hans = await Promise.all(chars.map((char) => hanOfChar(char)))
+        chars.forEach((char, index) => kanji.push({ char, han: hans[index] ?? null }))
       } catch {
         // No breakdown is fine; fall back to the plain line.
       }
@@ -122,6 +122,28 @@
       hanviet = { ...hanviet, [subjectId]: { han: entry.han, reading: entry.reading } }
     } catch {
       // No Hán Việt line is fine; the review itself must not care.
+    }
+  }
+
+  /**
+   * Hán Việt to show on screen: the preloaded local value when it has one, otherwise one
+   * call that lets the server ask Mazii (result is cached in cache.db either way).
+   */
+  async function ensureHan(
+    subjectId: number,
+    japanese: string,
+  ): Promise<{ han: string | null; reading: string | null }> {
+    const known = hanviet[subjectId]
+    if (known !== undefined && known.han !== null) {
+      return known
+    }
+    try {
+      const entry = await api.hanViet(japanese, true)
+      const value = { han: entry.han, reading: entry.reading }
+      hanviet = { ...hanviet, [subjectId]: value }
+      return value
+    } catch {
+      return known ?? { han: null, reading: null }
     }
   }
 
@@ -301,13 +323,10 @@
         paused = true
         state = asked === null ? response.state : { ...response.state, question: asked }
         if (asked !== null) {
-          await preloadHan(asked.subjectId, asked.japanese)
           const built = await buildReveal(asked.subjectId, asked.taskType)
           const wordDone = asked.taskType === 'reading' || asked.type === 'radical'
-          reveal =
-            built === null
-              ? null
-              : { ...built, han: wordDone ? (hanviet[asked.subjectId]?.han ?? null) : null }
+          const hin = wordDone ? (await ensureHan(asked.subjectId, asked.japanese)).han : null
+          reveal = built === null ? null : { ...built, han: hin }
         }
       }
       if (paused === false && state.finished) {

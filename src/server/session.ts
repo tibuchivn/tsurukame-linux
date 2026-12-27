@@ -32,7 +32,14 @@ import { DEMO_ASSIGNMENTS, DEMO_SUBJECTS, DEMO_USER } from './demoData.js'
 import { buildStats, type Stats } from './stats.js'
 import { ReviewFlow } from './reviewFlow.js'
 import { logError, logInfo, logWarn } from '../log.js'
-import { ensureHanViet, lookupHanViet } from './hanViet.js'
+import {
+  ensureHanViet,
+  lookupHanViet,
+  lookupRemoteHanViet,
+  MAZII_MISS_TTL_SECONDS,
+  saveRemoteHanViet,
+} from './hanViet.js'
+import { fetchMaziiHanViet, hasKanji, maziiDisabled } from './mazii.js'
 import { clearToken, loadToken, saveToken, tokenFingerprint } from './tokenStore.js'
 import { parseAssignment, parseSubject, parseUser, subjectTypeOf } from '../api/parse.js'
 
@@ -173,6 +180,8 @@ export interface SessionOptions {
   fetchImpl?: typeof fetch
   /** Injectable RNG for the random review order, for tests. */
   random?: () => number
+  /** Injectable fetch for the Mazii Hán Việt fallback, for tests. */
+  maziiFetch?: typeof fetch
 }
 
 /** Fisher–Yates, the same as Swift's `Array.shuffle()`: in place on a copy, unbiased. */
@@ -204,6 +213,7 @@ export class Session {
   private studyMaterials = new Map<number, StudyMaterial>()
   private readonly demo: boolean
   private readonly random: () => number
+  private readonly maziiFetch: typeof fetch
   private appSettings: AppSettings
   private readonly settingsFile: string
   private store?: CatalogStore
@@ -224,6 +234,7 @@ export class Session {
     })
     this.fetchImpl = options.fetchImpl
     this.random = options.random ?? Math.random
+    this.maziiFetch = options.maziiFetch ?? fetch
 
     if (options.dbPath !== undefined) {
       this.store = new CatalogStore(options.dbPath)
@@ -995,6 +1006,88 @@ export class Session {
       logWarn('hanviet lookup failed', { error: error instanceof Error ? error.message : String(error) })
       return null
     }
+  }
+
+  /** WaniKani's primary reading of a subject, used to check what Mazii returned. */
+  private readingOf(word: string): string | undefined {
+    for (const subject of this.subjects.values()) {
+      if (subject.japanese !== word) {
+        continue
+      }
+      return (
+        subject.readings.find((reading) => reading.isPrimary)?.reading ??
+        subject.readings[0]?.reading
+      )
+    }
+    return undefined
+  }
+
+  /** In-flight Mazii lookups: two questions about the same word share one request. */
+  private hanVietPending = new Map<
+    string,
+    Promise<{ word: string; han: string; reading: string } | null>
+  >()
+
+  /**
+   * Hán Việt for showing on screen: the bundled dictionary first (no network), then the
+   * cache of earlier Mazii answers, and only then Mazii's own API. A word Mazii has nothing
+   * for is remembered as a miss for MAZII_MISS_TTL_SECONDS; a failed request is not cached,
+   * so being offline never poisons the cache.
+   */
+  async hanVietOnline(word: string): Promise<{ word: string; han: string; reading: string } | null> {
+    const local = this.hanViet(word)
+    if (local !== null) {
+      return local
+    }
+    const db = this.store?.db
+    if (db === undefined || word === '' || !hasKanji(word)) {
+      return null
+    }
+    try {
+      const cached = lookupRemoteHanViet(db, word)
+      if (cached !== undefined) {
+        const age = Math.trunc(Date.now() / 1000) - cached.fetchedAt
+        if (cached.han !== '') {
+          return { word, han: cached.han, reading: cached.reading }
+        }
+        if (age < MAZII_MISS_TTL_SECONDS) {
+          return null
+        }
+      }
+    } catch (error) {
+      logWarn('hanviet: remote cache unreadable', {
+        error: error instanceof Error ? error.message : String(error),
+      })
+      return null
+    }
+    if (maziiDisabled()) {
+      return null
+    }
+    const pending = this.hanVietPending.get(word)
+    if (pending !== undefined) {
+      return pending
+    }
+    const lookup = (async () => {
+      try {
+        const entry = await fetchMaziiHanViet(word, this.maziiFetch, this.readingOf(word))
+        saveRemoteHanViet(db, word, entry)
+        if (entry !== null) {
+          logInfo('hanviet from mazii', { word, han: entry.han })
+          return { word, han: entry.han, reading: entry.reading }
+        }
+        return null
+      } catch (error) {
+        logWarn('hanviet: mazii lookup failed', {
+          word,
+          error: error instanceof Error ? error.message : String(error),
+        })
+        return null
+      } finally {
+        this.hanVietPending.delete(word)
+      }
+    })()
+    this.hanVietPending.set(word, lookup)
+    return lookup
   }
 
   // MARK: - Review session

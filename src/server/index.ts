@@ -194,7 +194,11 @@ const server = createServer(async (req, res) => {
 
     if (req.method === 'GET' && url.pathname === '/api/hanviet') {
       const word = url.searchParams.get('word') ?? ''
-      const entry = session.hanViet(word)
+      // `remote=1`: allowed to ask Mazii when the bundled dictionary has no entry. The fast
+      // path (preloading the next question) leaves it off, so normal review traffic never
+      // reaches the network.
+      const remote = url.searchParams.get('remote') === '1'
+      const entry = remote ? await session.hanVietOnline(word) : session.hanViet(word)
       send(200, { word, han: entry?.han ?? null, reading: entry?.reading ?? null })
       return
     }

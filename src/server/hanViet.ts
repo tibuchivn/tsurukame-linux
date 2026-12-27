@@ -111,6 +111,38 @@ export function ensureHanViet(db: Database, words: Iterable<string>): number {
   return importHanViet(db, list)
 }
 
+/** How long a "Mazii has nothing for this word" answer is trusted before asking again. */
+export const MAZII_MISS_TTL_SECONDS = 30 * 24 * 60 * 60
+
+export interface RemoteHanViet {
+  han: string
+  reading: string
+  fetchedAt: number
+}
+
+/** The cached Mazii answer for a word, or undefined when it was never asked. */
+export function lookupRemoteHanViet(db: Database, word: string): RemoteHanViet | undefined {
+  const row = db
+    .prepare('SELECT han, reading, fetched_at FROM hanviet_remote WHERE word = ?')
+    .get(word) as { han?: string | null; reading?: string | null; fetched_at?: number } | undefined
+  if (row === undefined) {
+    return undefined
+  }
+  return { han: row.han ?? '', reading: row.reading ?? '', fetchedAt: row.fetched_at ?? 0 }
+}
+
+/** Stores one Mazii answer; `entry === null` records the miss (han = ''). */
+export function saveRemoteHanViet(
+  db: Database,
+  word: string,
+  entry: HanVietEntry | null,
+  now: number = Math.trunc(Date.now() / 1000),
+): void {
+  db.prepare(
+    'INSERT OR REPLACE INTO hanviet_remote (word, han, reading, fetched_at) VALUES (?, ?, ?, ?)',
+  ).run(word, entry?.han ?? '', entry?.reading ?? '', now)
+}
+
 export function lookupHanViet(db: Database, word: string): HanVietEntry | undefined {
   const row = db.prepare('SELECT han, reading FROM hanviet WHERE word = ?').get(word) as
     | { han?: string; reading?: string }

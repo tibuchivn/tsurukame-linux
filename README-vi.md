@@ -75,7 +75,7 @@ bash oracle/scripts/regen.sh   # sinh lại golden corpus (cần Swift toolchain
 
 Biến môi trường: `PORT` (mặc định 8787), `UI_ROOT` (`dist/ui`), `TSURUKAME_DB`
 (`~/.local/share/tsurukame/cache.db`), `TSURUKAME_LOG`, `TSURUKAME_DEMO=1` hoặc `--demo`,
-`TSURUKAME_NO_KEYRING=1`, `TSURUKAME_NODE`, `TSURUKAME_HANVIET_DICT`.
+`TSURUKAME_NO_KEYRING=1`, `TSURUKAME_NO_MAZII=1`, `TSURUKAME_NODE`, `TSURUKAME_HANVIET_DICT`.
 
 ## Luồng review hoạt động thế nào
 
@@ -107,6 +107,14 @@ Biến môi trường: `PORT` (mặc định 8787), `UI_ROOT` (`dist/ui`), `TSUR
 - Độ phủ với tài khoản đầy đủ: ~79 % subject có Hán Việt; từ loại kana thì không có, một số
   glyph radical/kanji không có trong từ điển.
 - `TSURUKAME_HANVIET_DICT=/đường/dẫn/hanviet.tsv.gz` để dùng bản khác.
+- Từ nào từ điển đóng gói không có thì lần đầu được *hiển thị* (trang chi tiết từ, card
+  lesson, đáp án lúc ôn) app hỏi API từ điển của chính Mazii
+  (`POST https://mazii.net/api/search`, endpoint mà web mazii.net dùng — không cần key).
+  Kết quả lưu vào bảng `hanviet_remote` của `cache.db`: có Hán Việt thì giữ mãi, "Mazii không
+  có" thì nhớ 30 ngày, lỗi mạng thì không lưu. Chỉ tin câu trả lời khớp đúng từ (trùng từ,
+  trùng reading, hoặc gốc kanji của động từ する) — tìm kiếm của Mazii mờ lắm, hỏi 二万 nó
+  trả 万万 nên app không hiện bừa. Từ toàn kana thì không hỏi.
+- `TSURUKAME_NO_MAZII=1` tắt hẳn việc gọi API (dùng hoàn toàn offline).
 
 ## Dữ liệu và file
 

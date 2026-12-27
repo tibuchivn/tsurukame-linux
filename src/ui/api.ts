@@ -291,7 +291,10 @@ export interface FormattedSegment {
 
 export const api = {
   state: () => request<AppState>('/api/state'),
-  hanViet: (word: string) => request<HanViet>(`/api/hanviet?word=${encodeURIComponent(word)}`),
+  hanViet: (word: string, remote = false) =>
+    request<HanViet>(
+      `/api/hanviet?word=${encodeURIComponent(word)}${remote ? '&remote=1' : ''}`,
+    ),
   login: (token: string) =>
     request<{ ok: boolean }>('/api/login', { method: 'POST', body: JSON.stringify({ token }) }),
   logout: () => request<{ ok: boolean }>('/api/logout', { method: 'POST' }),

@@ -76,7 +76,7 @@ bash oracle/scripts/regen.sh   # regenerate the golden corpus (needs a Swift too
 
 Environment: `PORT` (default 8787), `UI_ROOT` (`dist/ui`), `TSURUKAME_DB`
 (`~/.local/share/tsurukame/cache.db`), `TSURUKAME_LOG`, `TSURUKAME_DEMO=1` or `--demo`,
-`TSURUKAME_NO_KEYRING=1`, `TSURUKAME_NODE`, `TSURUKAME_HANVIET_DICT`.
+`TSURUKAME_NO_KEYRING=1`, `TSURUKAME_NO_MAZII=1`, `TSURUKAME_NODE`, `TSURUKAME_HANVIET_DICT`.
 
 ## How reviews behave
 
@@ -110,6 +110,14 @@ Environment: `PORT` (default 8787), `UI_ROOT` (`dist/ui`), `TSURUKAME_DB`
 - Coverage of a full account: ~79 % of subjects have a Hán Việt reading; kana-only
   vocabulary has none, and some radicals/kanji glyphs are missing from the dictionary.
 - `TSURUKAME_HANVIET_DICT=/path/to/hanviet.tsv.gz` points the app at another copy.
+- Words the bundled dictionary lacks are looked up on Mazii's own dictionary API
+  (`POST https://mazii.net/api/search`, the endpoint mazii.net's web app uses — no key) the
+  first time they are *shown* (subject detail, lesson card, review answer). The answer is
+  cached in `hanviet_remote` in `cache.db`: hits forever, "Mazii has nothing" for 30 days,
+  network errors not at all. Only answers that really match the word are trusted (exact
+  word, same reading, or the kanji stem of a する-verb) — Mazii's fuzzy search would happily
+  answer 二万 with 万万, which is not shown. Kana-only words are never asked.
+- `TSURUKAME_NO_MAZII=1` turns the remote lookup off (fully offline installs).
 
 ## Data and files
 
@@ -158,8 +166,9 @@ from the original plan — and [`ORACLE-README.md`](ORACLE-README.md) for the go
 - **Anki mode is not ported** (the maintainer does not use it): no toggle, no code path.
 - **Node sidecar** — the .deb needs `node`; bundling Node (~90 MB) or moving the session to
   Rust is not done.
-- The Hán Việt dictionary is from 2022, so words added to WaniKani later have no entry; the
-  page also ships no Vietnamese meaning (only the reading) yet.
+- The bundled Hán Việt dictionary is from 2022; newer words fall back to Mazii's API (see
+  above) and, if Mazii does not know them either, simply show no Hán Việt. The subject page
+  still ships no Vietnamese meaning (only the reading) yet.
 - 38 iOS settings are not implemented (see `SETTINGS.md`), and interleaving reviews the iOS
   way.
 
