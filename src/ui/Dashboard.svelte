@@ -1,3 +1,8 @@
+<script context="module" lang="ts">
+  /** Refresh from WaniKani once per app run, on the first dashboard we show. */
+  let autoRefreshed = false
+</script>
+
 <script lang="ts">
   import { onMount } from 'svelte'
 
@@ -19,9 +24,19 @@
   let queueKind: 'reviews' | 'lessons' = 'reviews'
   let error = ''
   let busy = false
+  let syncing = false
 
-  onMount(load)
+  onMount(async () => {
+    await load()
+    // Pull fresh numbers from WaniKani by itself the first time the dashboard shows up;
+    // afterwards the Refresh button (and returning to this screen) stays a cheap re-read.
+    if (!demo && !autoRefreshed) {
+      autoRefreshed = true
+      void refresh(false)
+    }
+  })
 
+  /** Re-reads the dashboard from the local cache. */
   async function load(): Promise<void> {
     busy = true
     error = ''
@@ -32,6 +47,28 @@
     } finally {
       busy = false
     }
+  }
+
+  /**
+   * The Refresh action: sync with WaniKani (assignments, study materials, subjects), then
+   * redraw. When the network is down the cached numbers stay and only a manual press
+   * reports the error — the automatic run at start-up stays quiet.
+   */
+  async function refresh(manual = true): Promise<void> {
+    if (syncing) {
+      return
+    }
+    syncing = true
+    try {
+      await api.sync()
+    } catch (caught) {
+      if (manual) {
+        error = errorMessage(caught)
+      }
+    } finally {
+      syncing = false
+    }
+    await load()
   }
 
   interface ForecastChart {
@@ -132,7 +169,9 @@
     <button class="secondary" on:click={onOpenStats}>{$t('dashboard.stats')}</button>
     <button class="secondary" on:click={onOpenBrowse}>{$t('dashboard.browse')}</button>
     <button class="secondary" on:click={onOpenSettings}>{$t('dashboard.settings')}</button>
-    <button class="secondary" on:click={load} disabled={busy}>{$t('common.refresh')}</button>
+    <button class="secondary" on:click={() => refresh()} disabled={busy || syncing}>
+      {$t('common.refresh')}
+    </button>
     <button class="secondary" on:click={onLogout}>{$t('dashboard.logout')}</button>
   </div>
 </header>

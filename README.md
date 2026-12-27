@@ -58,7 +58,8 @@ No WaniKani content is bundled — you sign in with your own API token.
 - **Dashboard** — level, counts per SRS stage, a **Forecast** chart of the next ten hours
   (one bar per hour with `+N` reviews opening, a line through the running totals) and
   **Recent mistakes**: the latest wrong answers made in this app (word, what was missed,
-  what you typed, when), clickable for detail.
+  what you typed, when), clickable for detail. Opening the dashboard syncs with WaniKani
+  once by itself; the **Refresh** button repeats that sync.
 - **Offline** — catalogue in SQLite using the iOS schema (migrations 9–17), `updated_after`
   sync, start without a network, `pending_progress` queue flushed on the next sync, and
   `offline` badge on the dashboard.

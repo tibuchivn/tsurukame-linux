@@ -56,7 +56,7 @@ Repo không kèm nội dung WaniKani — bạn đăng nhập bằng API token c�
 - **Dashboard** — level, số mục theo từng stage SRS, **biểu đồ Dự báo** 10 giờ tới (mỗi giờ
   một cột ghi `+N` review mở ra, đường đi qua tổng cộng dồn), và **Lỗi gần đây**: những câu
   trả lời sai mới nhất trong app (từ, sai phần nào, bạn đã gõ gì, lúc nào), bấm để xem chi
-  tiết.
+  tiết. Mở dashboard thì app tự sync với WaniKani một lần; nút **Refresh** chạy lại việc đó.
 - **Offline** — catalogue trong SQLite đúng schema của iOS (migration 9–17), sync
   `updated_after`, mở app không cần mạng, hàng đợi `pending_progress` tự flush lần sync sau,
   dashboard hiện badge `offline` khi cần.
