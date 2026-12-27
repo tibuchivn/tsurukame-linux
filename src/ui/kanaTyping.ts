@@ -44,6 +44,19 @@ function lowercase(char: string): string {
 }
 
 /**
+ * True when a reading answer still holds Latin letters that never became kana — pasted
+ * text, an IME mishap, or a half-typed romaji syllable. Those would be sent as-is and
+ * graded wrong, so the form refuses to submit until the user checks it.
+ *
+ * A single trailing `n` (or `N`) is allowed: that is what the field shows while the last
+ * ん is still being typed ("n" only turns into ん when the next key arrives).
+ */
+export function hasUnconvertedLatin(text: string): boolean {
+  const withoutTrailingN = text.trimEnd().replace(/n$/i, '')
+  return /[A-Za-z]/.test(withoutTrailingN)
+}
+
+/**
  * Applies one keystroke: the returned `text` is the field content *after* the keystroke
  * (the letter is already included), so callers can set value and caret in one go.
  *

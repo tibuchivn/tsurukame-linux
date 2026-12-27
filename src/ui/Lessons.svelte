@@ -6,7 +6,7 @@
     type LessonDetail,
     type QueueEntry, } from './api'
   import { t, tt } from './i18n'
-  import { applyKanaKeystroke } from './kanaTyping'
+  import { applyKanaKeystroke, hasUnconvertedLatin } from './kanaTyping'
 
   export let onBack: () => void
   export let onOpenSubject: (subjectId: number) => void
@@ -148,6 +148,14 @@
 
   async function submit(): Promise<void> {
     if (detail === null) {
+      return
+    }
+    // Reading answers must be kana: Latin letters mean the romaji was never converted
+    // (pasted, or a half-typed syllable) — don't send that to the grader.
+    if (taskType === 'reading' && hasUnconvertedLatin(answer)) {
+      feedbackKind = 'bad'
+      feedback = tt('feedback.latinReading')
+      answerEl?.focus()
       return
     }
     busy = true

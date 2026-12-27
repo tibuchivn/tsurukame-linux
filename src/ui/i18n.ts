@@ -104,6 +104,7 @@ const vi: Record<string, string> = {
   'feedback.invalidChars': 'Có ký tự không hợp lệ cho câu trả lời này',
   'feedback.meaningExpected': 'Bạn đang gõ reading, nhưng câu hỏi cần nghĩa',
   'feedback.incorrect': 'Chưa đúng',
+  'feedback.latinReading': 'Câu trả lời còn chữ Latin — kiểm tra lại nhé (chỉ gõ romaji mới tự chuyển thành kana; dán vào thì không)',
 
   'detail.notLearned': 'chưa học',
   'detail.burned': 'đã burned',
@@ -298,6 +299,7 @@ const en: Record<string, string> = {
   'feedback.invalidChars': 'That answer contains characters that are not allowed',
   'feedback.meaningExpected': 'You typed a reading, but the question asks for the meaning',
   'feedback.incorrect': 'Not quite',
+  'feedback.latinReading': 'The answer still has Latin letters — check it (only typed romaji turns into kana; pasted text does not)',
 
   'detail.notLearned': 'not learned yet',
   'detail.burned': 'burned',

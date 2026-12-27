@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 
 import { convertKanaText } from '../src/srs/kanaInput.js'
 import { kConsonants, kN, kReplacements } from '../src/srs/kanaTable.js'
-import { applyKanaKeystroke, toKatakana } from '../src/ui/kanaTyping.js'
+import { applyKanaKeystroke, hasUnconvertedLatin, toKatakana } from '../src/ui/kanaTyping.js'
 
 /** Types `input` one character at a time, like a keyboard. */
 function type(input: string, options: { katakana?: boolean } = {}): string {
@@ -140,5 +140,29 @@ describe('typing sequences', () => {
       }
     }
     expect(text).toBe('にち')
+  })
+})
+
+describe('reading answers with Latin letters', () => {
+  it('accepts plain kana, including a trailing ん', () => {
+    expect(hasUnconvertedLatin('にち')).toBe(false)
+    expect(hasUnconvertedLatin('しゅうり')).toBe(false)
+    expect(hasUnconvertedLatin('にちじ')).toBe(false)
+    expect(hasUnconvertedLatin('')).toBe(false)
+  })
+
+  it('allows a single trailing n (the ん still being typed)', () => {
+    expect(hasUnconvertedLatin('にちn')).toBe(false)
+    expect(hasUnconvertedLatin('にちn  ')).toBe(false)
+    expect(hasUnconvertedLatin('にちN')).toBe(false)
+  })
+
+  it('flags Latin anywhere else — pasted romaji, half-typed syllables', () => {
+    expect(hasUnconvertedLatin('nichi')).toBe(true)
+    expect(hasUnconvertedLatin('にちnichi')).toBe(true)
+    expect(hasUnconvertedLatin('にちni')).toBe(true)
+    expect(hasUnconvertedLatin('ka')).toBe(true)
+    // Only one trailing n is excused, not two.
+    expect(hasUnconvertedLatin('にちnn')).toBe(true)
   })
 })

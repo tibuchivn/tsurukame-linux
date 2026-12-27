@@ -11,7 +11,7 @@
     type ReviewSummary,
   } from './api'
   import { t, tt } from './i18n'
-  import { applyKanaKeystroke } from './kanaTyping'
+  import { applyKanaKeystroke, hasUnconvertedLatin } from './kanaTyping'
 
   export let onBack: () => void
 
@@ -28,6 +28,8 @@
   /** How long the green banner is shown before moving on to the next question. */
   const CORRECT_PAUSE_MS = 550
   let error = ''
+  /** Shown under the answer box when a reading answer still contains Latin letters. */
+  let inputError = ''
   let busy = false
   let showAccuracy = true
   let answerEl: HTMLInputElement | null = null
@@ -289,10 +291,26 @@
     }
   }
 
+  // The message goes away as soon as the text is fixed (all kana, or just a trailing n).
+  $: if (
+    inputError !== '' &&
+    !(state?.question?.taskType === 'reading' && hasUnconvertedLatin(answer))
+  ) {
+    inputError = ''
+  }
+
   async function submit(): Promise<void> {
     if (answer.trim() === '') {
       return
     }
+    // A reading answer with Latin letters never got converted to kana (pasted text, IME
+    // mix-up, half-typed romaji): submitting it would just burn the review as wrong.
+    if (state?.question?.taskType === 'reading' && hasUnconvertedLatin(answer)) {
+      inputError = tt('feedback.latinReading')
+      answerEl?.focus()
+      return
+    }
+    inputError = ''
     busy = true
     error = ''
     try {
@@ -572,6 +590,9 @@
           autocomplete="off"
           autofocus
         />
+        {#if inputError}
+          <p class="error field-error" role="alert">{inputError}</p>
+        {/if}
         <button type="submit" disabled={busy || answer.trim() === ''}>{$t('reviews.answer')}</button>
       </form>
     {/if}
@@ -747,6 +768,10 @@
 
   .reveal {
     margin-top: 0.85rem;
+  }
+
+  .field-error {
+    margin: 0.5rem 0 0;
   }
 
   .han-big {
