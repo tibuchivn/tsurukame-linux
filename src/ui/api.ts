@@ -26,6 +26,14 @@ export interface DashboardData {
   burnedCount: number
   stageCounts: Array<{ stage: number; name: string; count: number }>
   recentMistakes: RecentMistake[]
+  forecast?: ForecastEntry[]
+}
+
+/** One dashboard forecast row: `count` reviews appear at `at`, `total` due by then. */
+export interface ForecastEntry {
+  at: number
+  count: number
+  total: number
 }
 
 /** A wrong answer shown on the dashboard. */

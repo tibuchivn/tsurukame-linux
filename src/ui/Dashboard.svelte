@@ -2,7 +2,7 @@
   import { onMount } from 'svelte'
 
   import { errorMessage, api, type DashboardData, type QueueEntry } from './api'
-  import { t, tt } from './i18n'
+  import { localeTag, t, tt } from './i18n'
 
   export let demo = false
   export let offline = false
@@ -32,6 +32,14 @@
     } finally {
       busy = false
     }
+  }
+
+  /** "13:00" (vi) / "1:00 PM" (en) for a forecast hour. */
+  function forecastTime(atSeconds: number, tag: string): string {
+    return new Date(atSeconds * 1000).toLocaleTimeString(tag, {
+      hour: 'numeric',
+      minute: '2-digit',
+    })
   }
 
   function relative(epochMs: number): string {
@@ -113,6 +121,23 @@
         </li>
       {/each}
     </ul>
+  </section>
+
+  <section class="card">
+    <h3>{$t('dashboard.forecast')}</h3>
+    {#if !dashboard.forecast || dashboard.forecast.length === 0}
+      <p class="muted">{$t('dashboard.forecastEmpty')}</p>
+    {:else}
+      <ul class="forecast">
+        {#each dashboard.forecast as row}
+          <li>
+            <span class="forecast-time">{forecastTime(row.at, $localeTag)}</span>
+            <span class="forecast-count">+{row.count}</span>
+            <span class="muted">{$t('dashboard.forecastTotal', { total: row.total })}</span>
+          </li>
+        {/each}
+      </ul>
+    {/if}
   </section>
 
   <section class="card">
@@ -210,6 +235,35 @@
     grid-template-columns: repeat(3, 1fr);
     gap: 0.85rem;
     margin-bottom: 0.85rem;
+  }
+
+  .forecast {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .forecast li {
+    display: grid;
+    grid-template-columns: 5.5rem 4rem 1fr;
+    align-items: baseline;
+    gap: 0.5rem;
+    padding: 0.4rem 0;
+    border-top: 1px solid var(--panel-2);
+  }
+
+  .forecast li:first-child {
+    border-top: none;
+    padding-top: 0;
+  }
+
+  .forecast-time {
+    color: var(--text);
+  }
+
+  .forecast-count {
+    color: var(--accent);
+    font-weight: 600;
   }
 
   .stats .card p {

@@ -26,6 +26,7 @@ import {
   readyForLessons,
   readyForReview,
   sortForLessons,
+  upcomingReviews,
 } from '../srs/reviewItem.js'
 import { SrsStage, stageName } from '../srs/srsStage.js'
 import { DEMO_ASSIGNMENTS, DEMO_SUBJECTS, DEMO_USER } from './demoData.js'
@@ -64,6 +65,51 @@ export interface Dashboard {
   burnedCount: number
   stageCounts: Array<{ stage: number; name: string; count: number }>
   recentMistakes: RecentMistake[]
+  /** Upcoming reviews per local hour (next few), with the running total. */
+  forecast: ForecastEntry[]
+}
+
+/** One forecast row: `count` reviews appear at `at`, `total` are due by then. */
+export interface ForecastEntry {
+  /** Start of the local hour, epoch seconds. */
+  at: number
+  count: number
+  total: number
+}
+
+/** Start of the local hour an epoch-second timestamp falls in. */
+function hourStart(atSeconds: number): number {
+  const date = new Date(atSeconds * 1000)
+  date.setMinutes(0, 0, 0)
+  return Math.trunc(date.getTime() / 1000)
+}
+
+/**
+ * Groups the upcoming reviews by local hour, oldest first, and keeps at most `limit`
+ * hours. `base` is how many reviews are already waiting, so `total` is what the queue
+ * would hold at that hour if nothing were reviewed in between.
+ */
+export function buildForecast(
+  upcoming: Array<{ availableAt?: number }>,
+  base: number,
+  limit = 5,
+): ForecastEntry[] {
+  const counts = new Map<number, number>()
+  for (const item of upcoming) {
+    if (item.availableAt === undefined) {
+      continue
+    }
+    const hour = hourStart(item.availableAt)
+    counts.set(hour, (counts.get(hour) ?? 0) + 1)
+  }
+  let running = base
+  return [...counts.entries()]
+    .sort((left, right) => left[0] - right[0])
+    .slice(0, limit)
+    .map(([at, count]) => {
+      running += count
+      return { at, count, total: running }
+    })
 }
 
 /** One wrong answer, newest first on the dashboard. */
@@ -709,6 +755,11 @@ export class Session {
       burnedCount: readyForBurnedReview(assignments, context).length,
       stageCounts,
       recentMistakes: this.recentMistakes(6),
+      forecast: buildForecast(
+        upcomingReviews(assignments, context).map((item) => item.assignment),
+        reviews.length,
+        5,
+      ),
     }
   }
 

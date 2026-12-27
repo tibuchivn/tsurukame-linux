@@ -156,6 +156,23 @@ export function readyForReview(
   )
 }
 
+/**
+ * Reviews that are scheduled but not due yet (`available_at` in the future), in review
+ * stages only. Used by the dashboard forecast; `now` is injectable for tests.
+ */
+export function upcomingReviews(
+  assignments: QueueAssignment[],
+  context: FilterContext,
+): ReviewItem[] {
+  const now = context.now ?? (() => Date.now() / 1000)
+  return filterReadyItems(
+    assignments,
+    context,
+    (assignment) =>
+      isReviewStage(assignment) && !isBurned(assignment) && assignment.availableAt! >= now(),
+  )
+}
+
 export function readyForRecentMistakesReview(
   assignments: QueueAssignment[],
   context: FilterContext,

@@ -1,7 +1,7 @@
 // Session-level tests: the demo fixtures run through parse → queue rules → dashboard.
 import { describe, expect, it } from 'vitest'
 
-import { Session } from '../src/server/session.js'
+import { buildForecast, Session } from '../src/server/session.js'
 
 describe('Session with demo data', () => {
   async function loggedIn(): Promise<Session> {
@@ -41,6 +41,39 @@ describe('Session with demo data', () => {
       'Master:1',
       'Burned:1',
     ])
+  })
+
+  it('forecasts the upcoming reviews per hour with a running total', async () => {
+    const dashboard = (await loggedIn()).dashboard()
+    // Demo data has one review five days out; the 5 already due are the base total.
+    expect(dashboard.forecast).toHaveLength(1)
+    expect(dashboard.forecast[0]).toMatchObject({ count: 1, total: 6 })
+  })
+
+  it('groups forecast entries by local hour and caps the list', () => {
+    const hour = 3_600
+    // Start on a local hour boundary so the buckets are predictable.
+    const start = Math.floor(Date.now() / 3_600_000) * hour
+    const at = (seconds: number): number => start + seconds
+    const forecast = buildForecast(
+      [
+        { availableAt: at(60) },
+        { availableAt: at(120) },
+        { availableAt: at(hour + 30) },
+        { availableAt: at(2 * hour) },
+        { availableAt: at(3 * hour) },
+        { availableAt: at(4 * hour) },
+        { availableAt: at(5 * hour) },
+        { availableAt: undefined },
+      ],
+      10,
+    )
+    expect(forecast).toHaveLength(5)
+    // Buckets are whole local hours, oldest first; `at` is the start of the hour.
+    expect(new Date(forecast[0]!.at * 1000).getMinutes()).toBe(0)
+    expect(forecast[0]).toMatchObject({ count: 2, total: 12 })
+    expect(forecast.map((row) => row.total)).toEqual([12, 13, 14, 15, 16])
+    expect(forecast.reduce((sum, row) => sum + row.count, 0)).toBe(6)
   })
 
   it('exposes the lesson queue ordered by level then type then id', async () => {
