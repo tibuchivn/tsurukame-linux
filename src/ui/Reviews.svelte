@@ -271,6 +271,9 @@
     try {
       const response = await api.reviewOverride()
       state = response.state
+      // The "I was right" override replaces the wrong verdict with the next question: clear
+      // the red banner too, or the form stays hidden behind it and nothing can be answered.
+      verdict = null
       feedback = ''
       feedbackKind = ''
       answer = ''
