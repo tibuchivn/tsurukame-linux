@@ -92,7 +92,7 @@ function hourStart(atSeconds: number): number {
 export function buildForecast(
   upcoming: Array<{ availableAt?: number }>,
   base: number,
-  limit = 5,
+  limit = 10,
 ): ForecastEntry[] {
   const counts = new Map<number, number>()
   for (const item of upcoming) {
@@ -758,7 +758,7 @@ export class Session {
       forecast: buildForecast(
         upcomingReviews(assignments, context).map((item) => item.assignment),
         reviews.length,
-        5,
+        10,
       ),
     }
   }

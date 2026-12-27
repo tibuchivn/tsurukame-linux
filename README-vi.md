@@ -28,8 +28,8 @@ Repo không kèm nội dung WaniKani — bạn đăng nhập bằng API token c�
 - **Tìm & duyệt** — tìm trong toàn bộ catalogue theo kanji, nghĩa, reading hoặc level.
 - **Thống kê** — phân bố SRS, dự báo review 24 h / 7 ngày, dự báo level-up (90 % kanji của
   level đạt Guru, mốc lấy theo kanji cần cuối).
-- **Dashboard** — level, số mục theo từng stage SRS, **Dự báo** 5 giờ tới (`giờ · +N · tổng`
-  cộng dồn số review sắp tới), và **Lỗi gần đây**: những câu trả lời sai
+- **Dashboard** — level, số mục theo từng stage SRS, **biểu đồ Dự báo** 10 giờ tới (cột ghi
+  `+N` review mở ra mỗi giờ, đường tổng cộng dồn), và **Lỗi gần đây**: những câu trả lời sai
   mới nhất trong app (từ, sai phần nào, bạn đã gõ gì, lúc nào), bấm để xem chi tiết.
 - **Offline** — catalogue trong SQLite đúng schema của iOS (migration 9–16), sync
   `updated_after`, mở app không cần mạng, hàng đợi `pending_progress` tự flush lần sync sau.

@@ -68,12 +68,15 @@ describe('Session with demo data', () => {
       ],
       10,
     )
-    expect(forecast).toHaveLength(5)
+    // Six hourly buckets (two items in the first one), all kept: the default is ten hours.
+    expect(forecast).toHaveLength(6)
     // Buckets are whole local hours, oldest first; `at` is the start of the hour.
     expect(new Date(forecast[0]!.at * 1000).getMinutes()).toBe(0)
     expect(forecast[0]).toMatchObject({ count: 2, total: 12 })
-    expect(forecast.map((row) => row.total)).toEqual([12, 13, 14, 15, 16])
-    expect(forecast.reduce((sum, row) => sum + row.count, 0)).toBe(6)
+    expect(forecast.map((row) => row.total)).toEqual([12, 13, 14, 15, 16, 17])
+    expect(forecast.reduce((sum, row) => sum + row.count, 0)).toBe(7)
+    // An explicit limit still caps the list.
+    expect(buildForecast([{ availableAt: at(60) }, { availableAt: at(hour) }], 0, 1)).toHaveLength(1)
   })
 
   it('exposes the lesson queue ordered by level then type then id', async () => {

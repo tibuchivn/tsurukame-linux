@@ -35,12 +35,20 @@
   }
 
   interface ForecastChart {
-    bars: Array<{ x: number; y: number; w: number; h: number; cx: number; label: string }>
+    bars: Array<{
+      x: number
+      y: number
+      w: number
+      h: number
+      cx: number
+      label: string
+      count: number
+    }>
     points: Array<{ x: number; y: number; total: number }>
     line: string
   }
 
-  const CHART = { width: 360, height: 128, left: 16, right: 16, top: 24, bottom: 28 }
+  const CHART = { width: 760, height: 150, left: 16, right: 16, top: 26, bottom: 28 }
 
   /**
    * Geometry for the forecast chart: one bar per hour (reviews opening at that hour) and a
@@ -57,12 +65,15 @@
     const maxCount = Math.max(...rows.map((row) => row.count), 1)
     const maxTotal = Math.max(...rows.map((row) => row.total), 1)
     const slot = plotWidth / rows.length
-    const barWidth = Math.min(34, slot * 0.46)
+    const barWidth = Math.min(46, Math.max(15, slot * 0.52))
+    // Bars live in the lower half so the running-total line keeps its own space above.
+    const barArea = plotHeight * 0.52
     const bars: ForecastChart['bars'] = []
     const points: ForecastChart['points'] = []
     for (const [index, row] of rows.entries()) {
       const cx = CHART.left + slot * (index + 0.5)
-      const barHeight = Math.max(3, (row.count / maxCount) * plotHeight)
+      // Never shorter than 20px: the '+N' label sits inside the bar.
+      const barHeight = Math.max(20, (row.count / maxCount) * barArea)
       bars.push({
         x: cx - barWidth / 2,
         y: baseline - barHeight,
@@ -70,6 +81,7 @@
         h: barHeight,
         cx,
         label: new Date(row.at * 1000).toLocaleTimeString(tag, { hour: 'numeric' }),
+        count: row.count,
       })
       points.push({ x: cx, y: baseline - (row.total / maxTotal) * plotHeight, total: row.total })
     }
@@ -77,14 +89,6 @@
   }
 
   $: chart = buildChart(dashboard?.forecast ?? [], $localeTag)
-
-  /** "13:00" (vi) / "1:00 PM" (en) for a forecast hour. */
-  function forecastTime(atSeconds: number, tag: string): string {
-    return new Date(atSeconds * 1000).toLocaleTimeString(tag, {
-      hour: 'numeric',
-      minute: '2-digit',
-    })
-  }
 
   function relative(epochMs: number): string {
     const delta = Math.trunc(epochMs / 1000) - Math.trunc(Date.now() / 1000)
@@ -187,6 +191,9 @@
         />
         {#each chart.bars as bar}
           <rect class="forecast-bar" x={bar.x} y={bar.y} width={bar.w} height={bar.h} rx="5" />
+          <text class="forecast-bar-count" x={bar.cx} y={bar.y + 15} text-anchor="middle">
+            +{bar.count}
+          </text>
           <text class="forecast-axis" x={bar.cx} y={CHART.height - 8} text-anchor="middle">
             {bar.label}
           </text>
@@ -201,15 +208,6 @@
           </text>
         {/each}
       </svg>
-      <ul class="forecast">
-        {#each dashboard.forecast as row}
-          <li>
-            <span class="forecast-time">{forecastTime(row.at, $localeTag)}</span>
-            <span class="forecast-count">+{row.count}</span>
-            <span class="muted">{$t('dashboard.forecastTotal', { total: row.total })}</span>
-          </li>
-        {/each}
-      </ul>
     {/if}
   </section>
 
@@ -342,43 +340,20 @@
     stroke-width: 2;
   }
 
+  .forecast-bar-count {
+    fill: #ffffff;
+    font-size: 13px;
+    font-weight: 700;
+  }
+
   .forecast-axis {
     fill: var(--muted);
-    font-size: 12px;
+    font-size: 13px;
   }
 
   .forecast-total {
     fill: var(--text);
     font-size: 13px;
-    font-weight: 600;
-  }
-
-  .forecast {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-
-  .forecast li {
-    display: grid;
-    grid-template-columns: 5.5rem 4rem 1fr;
-    align-items: baseline;
-    gap: 0.5rem;
-    padding: 0.4rem 0;
-    border-top: 1px solid var(--panel-2);
-  }
-
-  .forecast li:first-child {
-    border-top: none;
-    padding-top: 0;
-  }
-
-  .forecast-time {
-    color: var(--text);
-  }
-
-  .forecast-count {
-    color: var(--accent);
     font-weight: 600;
   }
 

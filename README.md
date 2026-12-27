@@ -29,8 +29,9 @@ No WaniKani content is bundled — you sign in with your own API token.
 - **Browse** — search the whole catalogue by kanji, meaning, reading or level.
 - **Stats** — SRS distribution, 24 h / 7 day review forecast, level-up forecast (90 % of the
   level's kanji at Guru, dated by the last kanji needed).
-- **Dashboard** — level, counts per SRS stage, a **Forecast** of the next five hours with
-  reviews coming up (`time · +N · running total`), and **Recent mistakes**: the latest wrong
+- **Dashboard** — level, counts per SRS stage, a **Forecast** chart of the next ten hours
+  (bars with `+N` reviews per hour, a line through the running totals), and **Recent
+  mistakes**: the latest wrong
   answers made in this app (word, what was missed, what you typed, when), clickable for detail.
 - **Offline** — catalogue in SQLite using the iOS schema (migrations 9–16), `updated_after`
   sync, start without a network, `pending_progress` queue flushed on the next sync.
