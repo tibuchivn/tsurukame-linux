@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
 
-  import { errorMessage, api, type DashboardData, type QueueEntry } from './api'
+  import { errorMessage, api, type DashboardData, type ForecastEntry, type QueueEntry } from './api'
   import { localeTag, t, tt } from './i18n'
 
   export let demo = false
@@ -33,6 +33,50 @@
       busy = false
     }
   }
+
+  interface ForecastChart {
+    bars: Array<{ x: number; y: number; w: number; h: number; cx: number; label: string }>
+    points: Array<{ x: number; y: number; total: number }>
+    line: string
+  }
+
+  const CHART = { width: 360, height: 128, left: 16, right: 16, top: 24, bottom: 28 }
+
+  /**
+   * Geometry for the forecast chart: one bar per hour (reviews opening at that hour) and a
+   * line through the running totals. Kept in a function so the SVG can be redrawn when the
+   * locale changes (the hour labels).
+   */
+  function buildChart(rows: ForecastEntry[], tag: string): ForecastChart {
+    if (rows.length === 0) {
+      return { bars: [], points: [], line: '' }
+    }
+    const plotWidth = CHART.width - CHART.left - CHART.right
+    const plotHeight = CHART.height - CHART.top - CHART.bottom
+    const baseline = CHART.top + plotHeight
+    const maxCount = Math.max(...rows.map((row) => row.count), 1)
+    const maxTotal = Math.max(...rows.map((row) => row.total), 1)
+    const slot = plotWidth / rows.length
+    const barWidth = Math.min(34, slot * 0.46)
+    const bars: ForecastChart['bars'] = []
+    const points: ForecastChart['points'] = []
+    for (const [index, row] of rows.entries()) {
+      const cx = CHART.left + slot * (index + 0.5)
+      const barHeight = Math.max(3, (row.count / maxCount) * plotHeight)
+      bars.push({
+        x: cx - barWidth / 2,
+        y: baseline - barHeight,
+        w: barWidth,
+        h: barHeight,
+        cx,
+        label: new Date(row.at * 1000).toLocaleTimeString(tag, { hour: 'numeric' }),
+      })
+      points.push({ x: cx, y: baseline - (row.total / maxTotal) * plotHeight, total: row.total })
+    }
+    return { bars, points, line: points.map((point) => `${point.x},${point.y}`).join(' ') }
+  }
+
+  $: chart = buildChart(dashboard?.forecast ?? [], $localeTag)
 
   /** "13:00" (vi) / "1:00 PM" (en) for a forecast hour. */
   function forecastTime(atSeconds: number, tag: string): string {
@@ -128,6 +172,35 @@
     {#if !dashboard.forecast || dashboard.forecast.length === 0}
       <p class="muted">{$t('dashboard.forecastEmpty')}</p>
     {:else}
+      <svg
+        class="forecast-chart"
+        viewBox="0 0 {CHART.width} {CHART.height}"
+        role="img"
+        aria-label={$t('dashboard.forecast')}
+      >
+        <line
+          class="forecast-base"
+          x1={CHART.left}
+          y1={CHART.height - CHART.bottom}
+          x2={CHART.width - CHART.right}
+          y2={CHART.height - CHART.bottom}
+        />
+        {#each chart.bars as bar}
+          <rect class="forecast-bar" x={bar.x} y={bar.y} width={bar.w} height={bar.h} rx="5" />
+          <text class="forecast-axis" x={bar.cx} y={CHART.height - 8} text-anchor="middle">
+            {bar.label}
+          </text>
+        {/each}
+        {#if chart.points.length > 1}
+          <polyline class="forecast-line" points={chart.line} />
+        {/if}
+        {#each chart.points as point}
+          <circle class="forecast-dot" cx={point.x} cy={point.y} r="4" />
+          <text class="forecast-total" x={point.x} y={point.y - 10} text-anchor="middle">
+            {point.total}
+          </text>
+        {/each}
+      </svg>
       <ul class="forecast">
         {#each dashboard.forecast as row}
           <li>
@@ -235,6 +308,49 @@
     grid-template-columns: repeat(3, 1fr);
     gap: 0.85rem;
     margin-bottom: 0.85rem;
+  }
+
+  .forecast-chart {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin: 0 0 0.5rem;
+    overflow: visible;
+  }
+
+  .forecast-base {
+    stroke: var(--panel-2);
+    stroke-width: 1.5;
+  }
+
+  .forecast-bar {
+    fill: var(--accent);
+    opacity: 0.85;
+  }
+
+  .forecast-line {
+    fill: none;
+    stroke: var(--ok);
+    stroke-width: 3;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+
+  .forecast-dot {
+    fill: var(--ok);
+    stroke: var(--panel);
+    stroke-width: 2;
+  }
+
+  .forecast-axis {
+    fill: var(--muted);
+    font-size: 12px;
+  }
+
+  .forecast-total {
+    fill: var(--text);
+    font-size: 13px;
+    font-weight: 600;
   }
 
   .forecast {
