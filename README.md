@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="src-tauri/icons/icon.png" alt="Tsurukame Linux app icon: a green crocodile head with two pink crab pincers" width="160">
+</p>
+
 # tsurukame-linux
 
 English | [Tiếng Việt](README-vi.md)
@@ -14,29 +18,54 @@ No WaniKani content is bundled — you sign in with your own API token.
 ## Features
 
 - **Reviews** — server-side grading (port of `AnswerChecker`), undo, "I was right" override,
-  wrap-up, romaji→kana typing, batch (`reviewBatchSize`), meaning/reading grouping.
-- **Wrong answers** — after a miss the next question waits behind a **Next** button; a card
-  shows the correct value plus the mnemonic and hint for that task (meaning mnemonic for a
-  missed meaning, reading mnemonic/readings for a missed reading).
-- **Hán Việt** — from a bundled Mazii dictionary (see below): shown above the answer once the
-  word's reading has been answered, and as `日 · にち · NHẬT` under the following question.
-  Never shown for a meaning question (it would give the reading away). No network calls.
+  wrap-up, romaji→kana typing, batch (`reviewBatchSize`), meaning/reading grouping, shuffled
+  queue (`reviewOrder`, random by default like the iOS app).
+- **Verdicts** — every answer is labelled: a big green `✓ Correct` (the question stays half
+  a second, then the next one comes) or a red `✕ Incorrect` with the reason underneath
+  (*Not quite*, wrong okurigana, that is the kanji's reading…).
+- **Wrong answers** — after a miss the next question waits behind a **Next** button (Enter
+  works too); a card shows the correct value plus the mnemonic and hint for that task
+  (meaning mnemonic for a missed meaning, reading mnemonic/readings for a missed reading).
+  The answer box is cleared for the next question.
+- **Wrap up** — stops new subjects from coming in, finishes the subject in hand, re-asks
+  every subject missed in the session, and adds `wrapUpExtraItems` random subjects not seen
+  yet (default 5). The header counts the wrap-up queue down (`wrap up · 3 left`).
+- **Hán Việt** — bundled Mazii dictionary plus a Mazii API fallback for words it lacks
+  (see [Hán Việt dictionary](#hán-việt-dictionary)). Once the word's last task is done, a
+  vocabulary shows the word · reading · meaning, then `Kanji` with each kanji's Hán Việt
+
+  ```
+  夜明け · よあけ · Dawn
+  Kanji
+  夜 - DẠ
+  明 - MINH
+  ```
+
+  and single words (kanji, radicals) keep the one-liner `日 · にち · NHẬT`. A wrong meaning
+  never shows Hán Việt (it would give the reading away); a wrong reading does. The subject
+  page and the lesson card show it too.
+- **Audio** — WaniKani voice-actor clips on the subject page and the lesson teach card
+  (native `<audio>` controls, `playAudioAutomatically` in Settings).
 - **Live accuracy** — the review header shows `x/y done · z left · correct/answered (N%)`.
-- **Lessons** — queue → teach (mnemonic, readings, audio) → quiz → `PUT /assignments/{id}/start`.
+- **Lessons** — queue → teach (mnemonic, readings, audio, Hán Việt) → quiz →
+  `PUT /assignments/{id}/start`.
 - **Subject detail** — meanings/readings, SRS chip and next review, mnemonic with markup,
   hints, audio, example sentences (blurred until clicked), components, editable notes and
-  synonyms (`GET/PUT /study_materials`).
+  synonyms (`GET/PUT /study_materials`), Hán Việt in the header line.
 - **Browse** — search the whole catalogue by kanji, meaning, reading or level.
 - **Stats** — SRS distribution, 24 h / 7 day review forecast, level-up forecast (90 % of the
   level's kanji at Guru, dated by the last kanji needed).
 - **Dashboard** — level, counts per SRS stage, a **Forecast** chart of the next ten hours
-  (bars with `+N` reviews per hour, a line through the running totals), and **Recent
-  mistakes**: the latest wrong
-  answers made in this app (word, what was missed, what you typed, when), clickable for detail.
-- **Offline** — catalogue in SQLite using the iOS schema (migrations 9–16), `updated_after`
-  sync, start without a network, `pending_progress` queue flushed on the next sync.
-- **UI** in Vietnamese and English, 16 settings, token in the OS keyring, rotating log file.
+  (one bar per hour with `+N` reviews opening, a line through the running totals) and
+  **Recent mistakes**: the latest wrong answers made in this app (word, what was missed,
+  what you typed, when), clickable for detail.
+- **Offline** — catalogue in SQLite using the iOS schema (migrations 9–17), `updated_after`
+  sync, start without a network, `pending_progress` queue flushed on the next sync, and
+  `offline` badge on the dashboard.
+- **UI** in Vietnamese and English, 17 settings, token in the OS keyring, rotating log file.
 - **Subject colours** — radical blue, kanji pink, vocabulary purple, in reviews and lessons.
+- **Icon** — the crabigator: a green crocodile head with two pink crab pincers, drawn as
+  `assets/icon.svg` and rasterised into `src-tauri/icons` (32–512 px, `.ico`, `.icns`).
 - **Window** opens maximised.
 
 ## Install (Ubuntu / Pop!_OS, Node ≥ 22.5)
@@ -55,7 +84,8 @@ On first launch, paste your API token (wanikani.com → Settings → API Tokens)
 the keyring, so later launches go straight to the dashboard.
 
 The .deb installs `/usr/bin/tsurukame-linux`, `/usr/lib/Tsurukame/server.mjs`,
-`/usr/lib/Tsurukame/hanviet.tsv.gz` and a desktop entry.
+`/usr/lib/Tsurukame/hanviet.tsv.gz`, the icons under `/usr/share/icons/hicolor` and a desktop
+entry.
 
 **Runtime requirement:** Node ≥ 22.5 on `PATH` (the sidecar is Node; `node:sqlite` is a
 builtin). The shell looks for `node` on `PATH`, then `/usr/bin/node`, `/usr/local/bin/node`,
@@ -69,11 +99,12 @@ npm run server:demo        # demo data, no API calls: http://127.0.0.1:8787
 npm run server             # real account (paste the token on the login screen)
 npm run dev:ui             # Vite with HMR on :5199, proxies /api to the sidecar on :8787
 
-npm test                   # vitest, 363 tests
+npm test                   # vitest, 393 tests
 npm run typecheck          # tsc --noEmit
 
 npx tauri dev              # desktop shell in dev mode
-bash oracle/scripts/regen.sh   # regenerate the golden corpus (needs a Swift toolchain)
+npx tauri icon assets/icon.svg   # regenerate every icon size from the SVG source
+bash oracle/scripts/regen.sh     # regenerate the golden corpus (needs a Swift toolchain)
 ```
 
 Environment: `PORT` (default 8787), `UI_ROOT` (`dist/ui`), `TSURUKAME_DB`
@@ -86,13 +117,14 @@ Environment: `PORT` (default 8787), `UI_ROOT` (`dist/ui`), `TSURUKAME_DB`
   defaults to `random`; pick `level` in Settings for a fixed order).
 - Meaning and reading are two tasks per vocabulary/kanji (radicals: meaning only). A wrong
   task is re-queued and comes back before the session ends.
-- **Wrap up** stops new subjects from coming in, but first finishes the subject in hand and
-  re-asks every subject that was answered wrong in this session, plus `wrapUpExtraItems`
-  (default 5, set in Settings) random subjects not seen yet. While wrapping up the header
-  counts those subjects down (`wrap up · 3 left`) and the session ends when it reaches 0.
-- The answer box is cleared on every submit; a wrong answer **pauses** the session — the
-  question stays, the form hides, and the action row offers `Undo · I was right · Next → ·
-  Wrap up · Quit`.
+- A correct answer shows `✓ Correct` for ~550 ms, then the next question appears. A wrong
+  answer **pauses** the session: the question stays, the form hides, the red verdict and the
+  theory card stay, and the action row offers `Undo · I was right · Next → · Wrap up · Quit`.
+- **Wrap up** stops new subjects from coming in, but first finishes the subject in hand,
+  re-asks every subject that was answered wrong in this session, and pulls in
+  `wrapUpExtraItems` (default 5, set in Settings, 0–50) random subjects not seen yet. While
+  wrapping up the header counts those subjects down (`wrap up · 3 left`) and the session
+  ends when it reaches 0.
 - Progress is posted **per subject**: one `POST /reviews` when both tasks of that word are
   done (wrong counts accumulate into that single request). Nothing is sent after the meaning
   task alone. If the request fails, the progress is stored in `pending_progress` and flushed
@@ -111,8 +143,9 @@ Environment: `PORT` (default 8787), `UI_ROOT` (`dist/ui`), `TSURUKAME_DB`
   and the .deb ships that file. **The generated dictionary is not committed** (Mazii data).
 - At runtime the sidecar imports only the words in your WaniKani catalogue into the
   `hanviet` table of `cache.db` (≈7 400 rows for a 9 400-word account, ~230 ms once).
-- Coverage of a full account: ~79 % of subjects have a Hán Việt reading; kana-only
-  vocabulary has none, and some radicals/kanji glyphs are missing from the dictionary.
+- Coverage in a full account (9 371 subjects): 8 342 have a Hán Việt reading — vocabulary
+  97 % (6 589/6 776), kanji 68 % (1 431/2 104), radicals 66 % (322/491). Kana-only
+  vocabulary never has one.
 - `TSURUKAME_HANVIET_DICT=/path/to/hanviet.tsv.gz` points the app at another copy.
 - Words the bundled dictionary lacks are looked up on Mazii's own dictionary API
   (`POST https://mazii.net/api/search`, the endpoint mazii.net's web app uses — no key) the
@@ -127,23 +160,26 @@ Environment: `PORT` (default 8787), `UI_ROOT` (`dist/ui`), `TSURUKAME_DB`
 
 | What | Where |
 |---|---|
-| Catalogue / cache | `~/.local/share/tsurukame/cache.db` (`node:sqlite`) |
+| Catalogue / cache | `~/.local/share/tsurukame/cache.db` (`node:sqlite`, schema 17) |
 | Log (rotates at 5 MB) | `~/.local/share/tsurukame/log/server.log` |
 | Settings | `~/.config/tsurukame/settings.json` |
 | API token | OS keyring (`secret-tool`, service `tsurukame`), 0600 file fallback `~/.config/tsurukame/token` |
 
-The token is never written to the repository or the log.
+The token is never written to the repository or the log (only a short fingerprint,
+`length:8 hex of sha256`, for diagnosing a rejected token).
 
 ## Settings
 
-16 keys in `settings.json`: `showKanaOnlyVocab`, `prioritizeCurrentLevel`, `lessonOrder`,
+17 keys in `settings.json`: `showKanaOnlyVocab`, `prioritizeCurrentLevel`, `lessonOrder`,
 `groupMeaningReading`, `reviewBatchSize`, `meaningFirst`, `lessonBatchSize`,
 `reviewItemsLimitEnabled`, `reviewItemsLimit`, `exactMatch`, `showReviewAccuracy`,
-`playAudioAutomatically`, `blurContextSentences`, `fontSize`, `reviewOrder`, `uiLocale`.
+`playAudioAutomatically`, `blurContextSentences`, `fontSize`, `reviewOrder`,
+`wrapUpExtraItems`, `uiLocale`.
 
 [`SETTINGS.md`](SETTINGS.md) classifies all 60 keys of the iOS `Settings.swift`: 15 ported,
-3 Anki-mode keys deliberately skipped, 4 credential keys handled by the keyring, 38 not
-implemented (notifications, offline audio, part of the review flow, visual extras).
+2 port-only (`uiLocale`, `wrapUpExtraItems`), 3 Anki-mode keys deliberately skipped,
+4 credential keys handled by the keyring, 38 not implemented (notifications, offline audio,
+part of the review flow, visual extras).
 
 See also [`PORT-PLAN.md`](PORT-PLAN.md) — section 0 lists where the implementation differs
 from the original plan — and [`ORACLE-README.md`](ORACLE-README.md) for the golden corpus.
@@ -154,7 +190,8 @@ from the original plan — and [`ORACLE-README.md`](ORACLE-README.md) for the go
   produced by running the original Swift code on Linux with a small Swift package; 191 cases,
   every expectation byte-identical to the original.
 - Unit tests cover the SRS model, queue rules, review engine, session, offline sync, lessons,
-  settings/browse, token store, i18n key parity, stats, dictionary import and the kana input.
+  settings/browse, token store, i18n key parity, stats, dictionary import, the Mazii
+  fallback, the dashboard forecast, token storage and the kana input.
 - CI (`.github/workflows/ci.yml`) runs `npm run typecheck` and `npm test` on Node 26.
 
 ## Notes on ported behaviour
@@ -180,5 +217,6 @@ from the original plan — and [`ORACLE-README.md`](ORACLE-README.md) for the go
 
 Rewrite of [davidsansome/tsurukame](https://github.com/davidsansome/tsurukame) (Apache-2.0).
 Ported files and corpus sources are listed in [`NOTICE`](NOTICE); see
-[`ORACLE-README.md`](ORACLE-README.md) for the oracle. WaniKani is a trademark of Tofugu LLC;
-this repository ships no WaniKani content, images or audio — you use your own token.
+[`ORACLE-README.md`](ORACLE-README.md) for the oracle. The icon is original artwork
+(`assets/icon.svg`). WaniKani is a trademark of Tofugu LLC; this repository ships no WaniKani
+content, images or audio — you use your own token.

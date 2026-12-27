@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="src-tauri/icons/icon.png" alt="Icon ứng dụng Tsurukame Linux: đầu cá sấu xanh lá với hai càng cua hồng" width="160">
+</p>
+
 # tsurukame-linux
 
 [English](README.md) | Tiếng Việt
@@ -14,27 +18,52 @@ Repo không kèm nội dung WaniKani — bạn đăng nhập bằng API token c�
 ## Tính năng
 
 - **Reviews** — chấm bài phía server (port `AnswerChecker`), undo, "Tôi đã đúng" (override),
-  wrap-up, gõ romaji→kana, theo batch (`reviewBatchSize`), gom meaning/reading.
-- **Trả lời sai** — câu kế tiếp **chờ** sau nút **Next**; card hiện đáp án đúng kèm mnemonic và
-  hint của đúng phần vừa sai (sai nghĩa → ghi nhớ nghĩa; sai reading → ghi nhớ cách đọc).
-- **Hán Việt** — từ điển Mazii đóng gói sẵn: hiện trên đáp án khi từ đã trả lời xong reading,
-  và thành dải `日 · にち · NHẬT` dưới câu kế tiếp. Không bao giờ hiện ở câu hỏi nghĩa (sẽ lộ
-  reading). Không gọi mạng khi làm bài.
+  wrap-up, gõ romaji→kana, theo batch (`reviewBatchSize`), gom meaning/reading, hàng đợi trộn
+  (`reviewOrder`, mặc định random giống app iOS).
+- **Nhãn đúng/sai** — mỗi câu trả lời đều có nhãn rõ: `✓ Chính xác` màu xanh (câu hỏi đứng
+  lại nửa giây rồi mới sang câu kế), hoặc `✕ Chưa đúng` màu hồng kèm lý do bên dưới (*Chưa
+  đúng*, sai okurigana, đó là reading của kanji…).
+- **Trả lời sai** — câu kế tiếp **chờ** sau nút **Next** (Enter cũng được); card hiện đáp án
+  đúng kèm mnemonic và hint của đúng phần vừa sai (sai nghĩa → ghi nhớ nghĩa; sai reading →
+  ghi nhớ cách đọc). Ô trả lời luôn được xoá cho câu sau.
+- **Wrap up** — không nhận thêm từ mới, hoàn tất từ đang làm, hỏi lại mọi từ đã sai trong
+  phiên, cộng thêm `wrapUpExtraItems` từ ngẫu nhiên chưa gặp (mặc định 5). Dòng đầu hiện đếm
+  ngược số từ còn lại (`wrap up · còn 3 mục`).
+- **Hán Việt** — từ điển Mazii đóng gói sẵn, thiếu thì hỏi API của Mazii (xem
+  [Từ điển Hán Việt](#từ-điển-hán-việt)). Khi từ đã xong task cuối: từ vựng hiện từ · reading ·
+  nghĩa, rồi `Kanji` kèm Hán Việt từng chữ
+
+  ```
+  夜明け · よあけ · Dawn
+  Kanji
+  夜 - DẠ
+  明 - MINH
+  ```
+
+  còn kanji/radical giữ dạng một dòng `日 · にち · NHẬT`. Sai nghĩa thì không hiện Hán Việt (sẽ
+  lộ reading), sai reading thì có. Trang chi tiết từ và card lesson cũng hiện Hán Việt.
+- **Audio** — giọng đọc của WaniKani ở trang chi tiết từ và card teach của lesson (control
+  `<audio>` gốc của trình duyệt, `playAudioAutomatically` trong Cài đặt).
 - **Độ chính xác trong phiên** — header hiện `x/y xong · còn z · đúng/đã trả lời (N%)`.
-- **Lessons** — hàng đợi → teach (mnemonic, reading, audio) → quiz → `PUT /assignments/{id}/start`.
+- **Lessons** — hàng đợi → teach (mnemonic, reading, audio, Hán Việt) → quiz →
+  `PUT /assignments/{id}/start`.
 - **Chi tiết subject** — nghĩa/reading, chip SRS + lần review tới, mnemonic có markup, hint,
   audio, câu ví dụ (mờ đến khi bấm), thành phần, ghi chú + synonym sửa được
-  (`GET/PUT /study_materials`).
+  (`GET/PUT /study_materials`), Hán Việt ngay trên dòng header.
 - **Tìm & duyệt** — tìm trong toàn bộ catalogue theo kanji, nghĩa, reading hoặc level.
 - **Thống kê** — phân bố SRS, dự báo review 24 h / 7 ngày, dự báo level-up (90 % kanji của
   level đạt Guru, mốc lấy theo kanji cần cuối).
-- **Dashboard** — level, số mục theo từng stage SRS, **biểu đồ Dự báo** 10 giờ tới (cột ghi
-  `+N` review mở ra mỗi giờ, đường tổng cộng dồn), và **Lỗi gần đây**: những câu trả lời sai
-  mới nhất trong app (từ, sai phần nào, bạn đã gõ gì, lúc nào), bấm để xem chi tiết.
-- **Offline** — catalogue trong SQLite đúng schema của iOS (migration 9–16), sync
-  `updated_after`, mở app không cần mạng, hàng đợi `pending_progress` tự flush lần sync sau.
-- **UI** Việt/Anh, 16 key settings, token lưu keyring, log xoay vòng 5 MB.
+- **Dashboard** — level, số mục theo từng stage SRS, **biểu đồ Dự báo** 10 giờ tới (mỗi giờ
+  một cột ghi `+N` review mở ra, đường đi qua tổng cộng dồn), và **Lỗi gần đây**: những câu
+  trả lời sai mới nhất trong app (từ, sai phần nào, bạn đã gõ gì, lúc nào), bấm để xem chi
+  tiết.
+- **Offline** — catalogue trong SQLite đúng schema của iOS (migration 9–17), sync
+  `updated_after`, mở app không cần mạng, hàng đợi `pending_progress` tự flush lần sync sau,
+  dashboard hiện badge `offline` khi cần.
+- **UI** Việt/Anh, 17 key settings, token lưu keyring, log xoay vòng 5 MB.
 - **Màu theo loại từ** — radical xanh, kanji hồng, vocabulary tím, ở cả review và lesson.
+- **Icon** — con crabigator: đầu cá sấu xanh lá với hai càng cua hồng, vẽ tay trong
+  `assets/icon.svg` rồi rasterise ra `src-tauri/icons` (32–512 px, `.ico`, `.icns`).
 - **Cửa sổ** mở ở chế độ maximize.
 
 ## Cài đặt (Ubuntu / Pop!_OS, Node ≥ 22.5)
@@ -53,7 +82,7 @@ Lần đầu mở app, dán API token (wanikani.com → Settings → API Tokens)
 keyring nên các lần sau vào thẳng dashboard.
 
 Gói .deb cài `/usr/bin/tsurukame-linux`, `/usr/lib/Tsurukame/server.mjs`,
-`/usr/lib/Tsurukame/hanviet.tsv.gz` và desktop entry.
+`/usr/lib/Tsurukame/hanviet.tsv.gz`, bộ icon trong `/usr/share/icons/hicolor` và desktop entry.
 
 **Yêu cầu runtime:** Node ≥ 22.5 trên `PATH` (sidecar là Node; `node:sqlite` là builtin).
 Shell tìm `node` theo PATH, rồi `/usr/bin/node`, `/usr/local/bin/node`, `/usr/bin/nodejs`,
@@ -67,11 +96,12 @@ npm run server:demo        # dữ liệu demo, không gọi API: http://127.0.0.
 npm run server             # tài khoản thật (dán token ở màn Login)
 npm run dev:ui             # Vite HMR ở :5199, proxy /api sang sidecar :8787
 
-npm test                   # vitest, 363 test
+npm test                   # vitest, 393 test
 npm run typecheck          # tsc --noEmit
 
 npx tauri dev              # vỏ desktop ở chế độ dev
-bash oracle/scripts/regen.sh   # sinh lại golden corpus (cần Swift toolchain)
+npx tauri icon assets/icon.svg   # sinh lại mọi cỡ icon từ file SVG
+bash oracle/scripts/regen.sh     # sinh lại golden corpus (cần Swift toolchain)
 ```
 
 Biến môi trường: `PORT` (mặc định 8787), `UI_ROOT` (`dist/ui`), `TSURUKAME_DB`
@@ -84,12 +114,13 @@ Biến môi trường: `PORT` (mặc định 8787), `UI_ROOT` (`dist/ui`), `TSUR
   `random`; chọn `level` trong Cài đặt nếu muốn thứ tự cố định).
 - Mỗi từ vựng/kanji có 2 task meaning và reading (radical chỉ meaning). Task sai được đưa lại
   hàng đợi và quay lại trước khi phiên kết thúc.
+- Trả lời đúng hiện `✓ Chính xác` khoảng 550 ms rồi sang câu kế. Trả lời sai thì phiên **dừng
+  lại**: câu hỏi giữ nguyên, form ẩn, nhãn đỏ + card lý thuyết còn đó, hàng nút thành
+  `Hoàn tác · Tôi đã đúng · Next → · Kết thúc sớm · Thoát`.
 - **Kết thúc sớm (Wrap up)** không nhận thêm từ mới, nhưng hoàn tất từ đang làm, hỏi lại mọi
   từ đã bị trả lời sai trong phiên, cộng thêm `wrapUpExtraItems` (mặc định 5, chỉnh trong Cài
-  đặt) từ ngẫu nhiên chưa gặp, rồi mới đóng phiên. Trong lúc wrap up, dòng đầu hiện đếm ngược
-  số từ còn lại (`wrap up · còn 3 mục`) và phiên kết thúc khi về 0.
-- Ô trả lời luôn được xoá sau mỗi lần gửi; trả lời sai thì phiên **dừng lại**: câu hỏi giữ
-  nguyên, form ẩn, hàng nút thành `Hoàn tác · Tôi đã đúng · Next → · Kết thúc sớm · Thoát`.
+  đặt, 0–50) từ ngẫu nhiên chưa gặp, rồi mới đóng phiên. Trong lúc wrap up, dòng đầu hiện đếm
+  ngược số từ còn lại (`wrap up · còn 3 mục`) và phiên kết thúc khi về 0.
 - Tiến độ được gửi **theo từng mục**: một `POST /reviews` khi cả hai task của từ đó xong (số
   lần sai cộng dồn trong cùng request). Chỉ trả lời meaning thì chưa gửi gì. Request lỗi thì
   tiến độ nằm trong `pending_progress`, flush ở lần login/sync sau, dashboard hiện badge `offline`.
@@ -107,8 +138,9 @@ Biến môi trường: `PORT` (mặc định 8787), `UI_ROOT` (`dist/ui`), `TSUR
   và .deb đóng gói file đó. **Không commit từ điển vào git** (dữ liệu của Mazii).
 - Lúc chạy, sidecar chỉ import các từ có trong catalogue WaniKani vào bảng `hanviet` của
   `cache.db` (≈7 400 dòng với tài khoản 9 400 từ, ~230 ms một lần).
-- Độ phủ với tài khoản đầy đủ: ~79 % subject có Hán Việt; từ loại kana thì không có, một số
-  glyph radical/kanji không có trong từ điển.
+- Độ phủ trong tài khoản đầy đủ (9 371 subject): 8 342 subject có Hán Việt — từ vựng 97 %
+  (6 589/6 776), kanji 68 % (1 431/2 104), radical 66 % (322/491). Từ loại kana thì không
+  bao giờ có.
 - `TSURUKAME_HANVIET_DICT=/đường/dẫn/hanviet.tsv.gz` để dùng bản khác.
 - Từ nào từ điển đóng gói không có thì lần đầu được *hiển thị* (trang chi tiết từ, card
   lesson, đáp án lúc ôn) app hỏi API từ điển của chính Mazii
@@ -123,23 +155,26 @@ Biến môi trường: `PORT` (mặc định 8787), `UI_ROOT` (`dist/ui`), `TSUR
 
 | Gì | Ở đâu |
 |---|---|
-| Catalogue / cache | `~/.local/share/tsurukame/cache.db` (`node:sqlite`) |
+| Catalogue / cache | `~/.local/share/tsurukame/cache.db` (`node:sqlite`, schema 17) |
 | Log (xoay vòng 5 MB) | `~/.local/share/tsurukame/log/server.log` |
 | Settings | `~/.config/tsurukame/settings.json` |
 | API token | keyring (`secret-tool`, service `tsurukame`), fallback file 0600 `~/.config/tsurukame/token` |
 
-Token không bao giờ được ghi vào repo hay log.
+Token không bao giờ được ghi vào repo hay log (chỉ có fingerprint ngắn,
+`độ dài:8 hex của sha256`, để chẩn đoán khi token bị từ chối).
 
 ## Settings
 
-16 key trong `settings.json`: `showKanaOnlyVocab`, `prioritizeCurrentLevel`, `lessonOrder`,
+17 key trong `settings.json`: `showKanaOnlyVocab`, `prioritizeCurrentLevel`, `lessonOrder`,
 `groupMeaningReading`, `reviewBatchSize`, `meaningFirst`, `lessonBatchSize`,
 `reviewItemsLimitEnabled`, `reviewItemsLimit`, `exactMatch`, `showReviewAccuracy`,
-`playAudioAutomatically`, `blurContextSentences`, `fontSize`, `reviewOrder`, `uiLocale`.
+`playAudioAutomatically`, `blurContextSentences`, `fontSize`, `reviewOrder`,
+`wrapUpExtraItems`, `uiLocale`.
 
 [`SETTINGS.md`](SETTINGS.md) phân loại đủ 60 key trong `Settings.swift` của iOS: 15 đã port,
-3 key Anki mode cố ý bỏ, 4 key credential thay bằng keyring, 38 chưa làm (thông báo, audio
-offline, một phần luồng review, phần thẩm mỹ).
+2 key riêng của bản port (`uiLocale`, `wrapUpExtraItems`), 3 key Anki mode cố ý bỏ, 4 key
+credential thay bằng keyring, 38 chưa làm (thông báo, audio offline, một phần luồng review,
+phần thẩm mỹ).
 
 Xem thêm [`PORT-PLAN.md`](PORT-PLAN.md) — mục 0 liệt kê chỗ đã khác kế hoạch ban đầu — và
 [`ORACLE-README.md`](ORACLE-README.md) cho golden corpus.
@@ -150,7 +185,8 @@ Xem thêm [`PORT-PLAN.md`](PORT-PLAN.md) — mục 0 liệt kê chỗ đã khác
   sinh bằng cách chạy chính code Swift gốc trên Linux qua một Swift package nhỏ: 191 case,
   mọi giá trị kỳ vọng giống hệt bản gốc.
 - Test đơn vị phủ: model SRS, luật xếp hàng, review engine, session, sync offline, lessons,
-  settings/browse, token store, đối chiếu key i18n, thống kê, import từ điển và nhập kana.
+  settings/browse, token store, đối chiếu key i18n, thống kê, import từ điển, fallback Mazii,
+  dự báo trên dashboard, lưu token và nhập kana.
 - CI (`.github/workflows/ci.yml`) chạy `npm run typecheck` và `npm test` trên Node 26.
 
 ## Ghi chú hành vi port từ bản gốc
@@ -165,13 +201,15 @@ Xem thêm [`PORT-PLAN.md`](PORT-PLAN.md) — mục 0 liệt kê chỗ đã khác
 
 - **Không port Anki mode** (chủ repo không dùng): không có toggle, không có nhánh code.
 - **Sidecar Node** — .deb cần `node`; chưa bundle Node (~90 MB) hay chuyển session sang Rust.
-- Từ điển Hán Việt là bản 2022 nên từ thêm sau này không có; app cũng chưa kèm nghĩa tiếng
-  Việt (mới chỉ có reading).
+- Từ điển Hán Việt đóng gói là bản 2022 nên từ mới hơn nhờ API Mazii (xem trên); nếu Mazii
+  cũng không có thì đơn giản không hiện Hán Việt. Trang chi tiết vẫn chưa kèm nghĩa tiếng
+  Việt đầy đủ (chỉ có reading).
 - 38 settings iOS chưa làm (xem `SETTINGS.md`), và chưa interleaving review kiểu iOS.
 
 ## Giấy phép và ghi công
 
 Viết lại từ [davidsansome/tsurukame](https://github.com/davidsansome/tsurukame) (Apache-2.0).
 Các file port và nguồn corpus được liệt kê trong [`NOTICE`](NOTICE); xem
-[`ORACLE-README.md`](ORACLE-README.md) cho oracle. WaniKani là thương hiệu của Tofugu LLC;
-repo này không kèm nội dung, hình ảnh hay âm thanh của WaniKani — bạn dùng token của mình.
+[`ORACLE-README.md`](ORACLE-README.md) cho oracle. Icon là hình tự vẽ (`assets/icon.svg`).
+WaniKani là thương hiệu của Tofugu LLC; repo này không kèm nội dung, hình ảnh hay âm thanh của
+WaniKani — bạn dùng token của mình.

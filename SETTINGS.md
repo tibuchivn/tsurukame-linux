@@ -4,7 +4,7 @@
 issue tracker mentioned 36, which is a subset of the same file. This is where each one
 stands in the Linux port.
 
-## Implemented: 15 keys
+## Implemented: 15 iOS keys + 2 port-only keys
 
 Stored in `~/.config/tsurukame/settings.json` (JSON file, not a SQLite table — different from
 the iOS `UserDefaults`), validated and clamped in `src/settings.ts`, and applied where noted:
@@ -28,7 +28,8 @@ the iOS `UserDefaults`), validated and clamped in `src/settings.ts`, and applied
 | `showKanaOnlyVocab` | `src/server/session.ts` (queue / review options) |
 | `playAudioAutomatically` | `src/server/session.ts` / `src/settings.ts` (clamped in settings) |
 
-Plus one port-only key: `uiLocale` (`vi` / `en`, see `src/ui/i18n.ts`).
+Port-only keys (not in the iOS app): `uiLocale` (`vi` / `en`, see `src/ui/i18n.ts`) and
+`wrapUpExtraItems` (random subjects added to the wrap-up queue, in the table above).
 
 ## Deliberately skipped: Anki mode (3 keys)
 
