@@ -20,6 +20,13 @@
   let answer = ''
   let feedback = ''
   let feedbackKind: 'ok' | 'bad' | '' = ''
+  /**
+   * The verdict banner: a big green "✓ Correct" that stays for a moment before the next
+   * question replaces it, or a red "✕ Incorrect" that stays next to the answer card.
+   */
+  let verdict: { kind: 'ok' | 'bad'; detail: string } | null = null
+  /** How long the green banner is shown before moving on to the next question. */
+  const CORRECT_PAUSE_MS = 550
   let error = ''
   let busy = false
   let showAccuracy = true
@@ -228,6 +235,7 @@
       reveal = null
       pending = null
       paused = false
+      verdict = null
       lastWord = null
       preloadQuestion(state)
     } catch (caught) {
@@ -297,13 +305,19 @@
         error = tt('reviews.sendError', { error: response.sendError })
       }
       if (response.accepted) {
-        // Correct answers go straight on; no theory card needed.
-        state = response.state
+        // Correct answers go straight on after a short, clearly visible confirmation; no
+        // theory card needed.
+        const nextState = response.state
+        const precise = response.result.result === 'precise'
+        verdict = { kind: 'ok', detail: precise ? '' : describe(response.result) }
         feedback = ''
         feedbackKind = ''
         reveal = null
         pending = null
         paused = false
+        await new Promise((resolve) => setTimeout(resolve, CORRECT_PAUSE_MS))
+        verdict = null
+        state = nextState
         if (asked !== null) {
           // A right meaning is not the end of the word: its reading question comes next and
           // showing '日 · にち · NHẬT' here would hand over the answer. Only the last task of
@@ -319,6 +333,7 @@
         preloadQuestion(state)
       } else {
         // Hold the next question back until the user has read the card and pressed Next.
+        verdict = { kind: 'bad', detail: describe(response.result) }
         pending = response.state
         paused = true
         state = asked === null ? response.state : { ...response.state, question: asked }
@@ -350,6 +365,7 @@
       pending = null
       paused = false
       reveal = null
+      verdict = null
       feedback = ''
       feedbackKind = ''
       preloadQuestion(state)
@@ -368,6 +384,7 @@
     try {
       state = await api.reviewUndo()
       summary = null
+      verdict = null
       feedback = ''
       feedbackKind = ''
       answer = ''
@@ -522,7 +539,18 @@
       {state.question.type} · {$t('common.level')} {state.question.level} · {state.question.stageName}
     </p>
 
-    {#if paused}
+    {#if verdict}
+      <p class="verdict {verdict.kind}">
+        <span class="verdict-mark">{verdict.kind === 'ok' ? '✓' : '✕'}</span>
+        {$t(verdict.kind === 'ok' ? 'reviews.correct' : 'reviews.incorrect')}
+      </p>
+      {#if verdict.detail}
+        <p class="verdict-detail">{verdict.detail}</p>
+      {/if}
+      {#if paused}
+        <p class="muted">{$t('reviews.nextHint')} · {$t('reviews.nextEnter')}</p>
+      {/if}
+    {:else if paused}
       <p class="muted">{feedback || $t('reviews.nextHint')} · {$t('reviews.nextEnter')}</p>
     {:else}
       <form on:submit|preventDefault={submit}>
@@ -668,6 +696,34 @@
 
   .ok {
     color: var(--ok);
+  }
+
+  .verdict {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0.85rem 0 0;
+    font-size: 1.6rem;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  .verdict.ok {
+    color: var(--ok);
+  }
+
+  .verdict.bad {
+    color: var(--accent);
+  }
+
+  .verdict-mark {
+    font-size: 1.8rem;
+  }
+
+  .verdict-detail {
+    margin: 0.15rem 0 0;
+    color: var(--text);
+    font-size: 1rem;
   }
 
   form {
