@@ -19,6 +19,9 @@
   let detail: LessonDetail | null = null
   /** Hán Việt of the word being taught, from the bundled dictionary (null when unknown). */
   let hanViet: string | null = null
+  /** Vietnamese senses of the word (Mazii integration only). */
+  let viMeaning: string | null = null
+  let maziiOn = false
   let taskType: 'meaning' | 'reading' = 'meaning'
   let answer = ''
   let feedback = ''
@@ -60,6 +63,7 @@
       const settings = await api.settings()
       batchSize = settings.lessonBatchSize
       autoplay = settings.playAudioAutomatically
+      maziiOn = settings.maziiIntegration
       document.documentElement.style.setProperty('--jp-scale', String(settings.fontSize))
     } catch {
       // Settings are optional here.
@@ -100,6 +104,7 @@
       taskType = 'meaning'
       phase = 'teach'
       hanViet = null
+      viMeaning = null
       void loadHanViet(detail.japanese)
     } catch (caught) {
       error = errorMessage(caught)
@@ -109,10 +114,18 @@
   }
 
   async function loadHanViet(word: string): Promise<void> {
+    if (!maziiOn) {
+      hanViet = null
+      viMeaning = null
+      return
+    }
     try {
-      hanViet = (await api.hanViet(word, true)).han
+      const entry = await api.hanViet(word, true)
+      hanViet = entry.han
+      viMeaning = entry.mean
     } catch {
       hanViet = null
+      viMeaning = null
     }
   }
 
@@ -257,6 +270,9 @@
     </p>
 
     <h2>{detail.meanings.join(', ')}</h2>
+    {#if viMeaning}
+      <p class="vi-meaning">{viMeaning}</p>
+    {/if}
     {#if detail.primaryReadings.length > 0}
       <p class="jp readings">{detail.primaryReadings.join('、')}</p>
     {/if}

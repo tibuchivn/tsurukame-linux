@@ -109,6 +109,13 @@ describe('settings', () => {
     expect(normalizeSettings({})).toEqual(DEFAULT_SETTINGS)
   })
 
+  it('keeps the Mazii integration off by default', () => {
+    expect(DEFAULT_SETTINGS.maziiIntegration).toBe(false)
+    expect(normalizeSettings({}).maziiIntegration).toBe(false)
+    expect(normalizeSettings({ maziiIntegration: true }).maziiIntegration).toBe(true)
+    expect(normalizeSettings({ maziiIntegration: 'yes' }).maziiIntegration).toBe(false)
+  })
+
   it('defaults wrap-up extras to 5 and clamps them to 0..50', () => {
     expect(DEFAULT_SETTINGS.wrapUpExtraItems).toBe(5)
     expect(normalizeSettings({}).wrapUpExtraItems).toBe(5)

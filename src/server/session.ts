@@ -36,6 +36,7 @@ import { logError, logInfo, logWarn } from '../log.js'
 import {
   ensureHanViet,
   lookupHanViet,
+  lookupHanVietKanji,
   lookupRemoteHanViet,
   MAZII_MISS_TTL_SECONDS,
   saveRemoteHanViet,
@@ -1032,7 +1033,12 @@ export class Session {
    * Hán Việt for a catalogue word, read from the bundled dictionary (no network). The
    * import runs on first use and keeps only the catalogue's words.
    */
-  hanViet(word: string): { word: string; han: string; reading: string } | null {
+  hanViet(word: string): { word: string; han: string; reading: string; mean: string } | null {
+    // The whole Mazii-sourced block (Hán Việt, kanji breakdown, Vietnamese senses) is one
+    // setting: off means nothing is shown and nothing is fetched.
+    if (!this.appSettings.maziiIntegration) {
+      return null
+    }
     const db = this.store?.db
     if (db === undefined || word === '') {
       return null
@@ -1051,7 +1057,9 @@ export class Session {
         }
       }
       const entry = lookupHanViet(db, word)
-      return entry === undefined ? null : { word, han: entry.han, reading: entry.reading }
+      return entry === undefined
+        ? null
+        : { word, han: entry.han, reading: entry.reading, mean: entry.mean ?? '' }
     } catch (error) {
       this.hanVietChecked = true
       logWarn('hanviet lookup failed', { error: error instanceof Error ? error.message : String(error) })
@@ -1076,7 +1084,7 @@ export class Session {
   /** In-flight Mazii lookups: two questions about the same word share one request. */
   private hanVietPending = new Map<
     string,
-    Promise<{ word: string; han: string; reading: string } | null>
+    Promise<{ word: string; han: string; reading: string; mean: string } | null>
   >()
 
   /**
@@ -1085,7 +1093,12 @@ export class Session {
    * for is remembered as a miss for MAZII_MISS_TTL_SECONDS; a failed request is not cached,
    * so being offline never poisons the cache.
    */
-  async hanVietOnline(word: string): Promise<{ word: string; han: string; reading: string } | null> {
+  async hanVietOnline(
+    word: string,
+  ): Promise<{ word: string; han: string; reading: string; mean: string } | null> {
+    if (!this.appSettings.maziiIntegration) {
+      return null
+    }
     const local = this.hanViet(word)
     if (local !== null) {
       return local
@@ -1095,11 +1108,17 @@ export class Session {
       return null
     }
     try {
+      // Single kanji the dictionary has no word entry for: use the per-kanji table derived
+      // from the compounds (壊 -> HOẠI), no network needed.
+      const fromKanji = lookupHanVietKanji(db, word)
+      if (fromKanji !== undefined) {
+        return { word, han: fromKanji, reading: '', mean: '' }
+      }
       const cached = lookupRemoteHanViet(db, word)
       if (cached !== undefined) {
         const age = Math.trunc(Date.now() / 1000) - cached.fetchedAt
         if (cached.han !== '') {
-          return { word, han: cached.han, reading: cached.reading }
+          return { word, han: cached.han, reading: cached.reading, mean: cached.mean }
         }
         if (age < MAZII_MISS_TTL_SECONDS) {
           return null
@@ -1124,7 +1143,7 @@ export class Session {
         saveRemoteHanViet(db, word, entry)
         if (entry !== null) {
           logInfo('hanviet from mazii', { word, han: entry.han })
-          return { word, han: entry.han, reading: entry.reading }
+          return { word, han: entry.han, reading: entry.reading, mean: entry.mean ?? '' }
         }
         return null
       } catch (error) {

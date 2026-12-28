@@ -11,6 +11,9 @@
   let error = ''
 
   let blurSentences = true
+  /** Mazii integration: Hán Việt + Vietnamese senses, off by default in Settings. */
+  let maziiOn = false
+  let viMeaning: string | null = null
   let revealed = new Set<number>()
   let noteDraft = ''
   let synonymsDraft = ''
@@ -21,6 +24,7 @@
     try {
       const settings = await api.settings()
       blurSentences = settings.blurContextSentences
+      maziiOn = settings.maziiIntegration
       document.documentElement.style.setProperty('--jp-scale', String(settings.fontSize))
     } catch {
       // Settings are optional here.
@@ -66,10 +70,18 @@
   let hanViet: string | null = null
 
   async function loadHanViet(word: string): Promise<void> {
+    if (!maziiOn) {
+      hanViet = null
+      viMeaning = null
+      return
+    }
     try {
-      hanViet = (await api.hanViet(word, true)).han
+      const entry = await api.hanViet(word, true)
+      hanViet = entry.han
+      viMeaning = entry.mean
     } catch {
       hanViet = null
+      viMeaning = null
     }
   }
 
@@ -145,6 +157,9 @@
     </p>
     <div>
       <h2>{detail.meanings.join(', ')}</h2>
+      {#if viMeaning}
+        <p class="vi-meaning">{viMeaning}</p>
+      {/if}
       {#if detail.primaryReadings.length > 0 || detail.alternateReadings.length > 0}
         <p class="jp readings">
           {detail.primaryReadings.join('、')}

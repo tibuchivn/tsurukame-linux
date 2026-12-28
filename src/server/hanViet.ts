@@ -12,7 +12,11 @@ import type { Database } from '../db/sqlite.js'
 export interface HanVietEntry {
   han: string
   reading: string
+  /** Vietnamese senses ("sự phá hoại; sự phá hủy") when the dictionary has them. */
+  mean?: string
 }
+
+const KANJI_CHAR = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/g
 
 /**
  * The bundled dictionary: `TSURUKAME_HANVIET_DICT` overrides it (for tests or a manual
@@ -74,18 +78,55 @@ export function importHanViet(db: Database, words: Iterable<string>): number {
   }
   const wanted = new Set(words)
   const text = gunzipSync(readFileSync(path)).toString('utf8')
-  const insert = db.prepare('INSERT OR REPLACE INTO hanviet (word, reading, han) VALUES (?, ?, ?)')
+  const insert = db.prepare(
+    'INSERT OR REPLACE INTO hanviet (word, reading, han, mean) VALUES (?, ?, ?, ?)',
+  )
+  // kanji -> syllable -> votes, from every word whose Hán Việt has as many syllables as
+  // the word has kanji (破壊 = PHÁ HOẠI votes 破=PHÁ, 壊=HOẠI). The bundled dictionary has no
+  // entry for some single kanji (壊), so this is how their Hán Việt is recovered.
+  const votes = new Map<string, Map<string, number>>()
   db.exec('BEGIN')
   try {
     db.exec('DELETE FROM hanviet')
+    db.exec('DELETE FROM hanviet_kanji')
     let rows = 0
     for (const line of text.split('\n')) {
-      const [word, reading, han] = line.split('\t')
-      if (word === undefined || han === undefined || !wanted.has(word)) {
+      const [word, reading, han, mean] = line.split('\t')
+      if (word === undefined || han === undefined) {
         continue
       }
-      insert.run(word, reading ?? '', han)
-      rows++
+      if (wanted.has(word)) {
+        insert.run(word, reading ?? '', han, mean ?? '')
+        rows++
+      }
+      const chars = word.match(KANJI_CHAR)
+      if (chars === null || chars.length === 0) {
+        continue
+      }
+      const syllables = han.trim().split(/\s+/)
+      if (syllables.length !== chars.length) {
+        continue
+      }
+      chars.forEach((char, index) => {
+        const counts = votes.get(char) ?? new Map<string, number>()
+        const syllable = syllables[index] as string
+        counts.set(syllable, (counts.get(syllable) ?? 0) + 1)
+        votes.set(char, counts)
+      })
+    }
+    const insertKanji = db.prepare(
+      'INSERT OR REPLACE INTO hanviet_kanji (kanji, han, votes) VALUES (?, ?, ?)',
+    )
+    for (const [kanji, counts] of votes) {
+      let best = ''
+      let bestCount = -1
+      for (const [syllable, count] of counts) {
+        if (count > bestCount) {
+          best = syllable
+          bestCount = count
+        }
+      }
+      insertKanji.run(kanji, best, bestCount)
     }
     const meta = db.prepare('INSERT OR REPLACE INTO hanviet_meta (key, value) VALUES (?, ?)')
     meta.run('source', sourceId(path))
@@ -117,18 +158,26 @@ export const MAZII_MISS_TTL_SECONDS = 30 * 24 * 60 * 60
 export interface RemoteHanViet {
   han: string
   reading: string
+  mean: string
   fetchedAt: number
 }
 
 /** The cached Mazii answer for a word, or undefined when it was never asked. */
 export function lookupRemoteHanViet(db: Database, word: string): RemoteHanViet | undefined {
   const row = db
-    .prepare('SELECT han, reading, fetched_at FROM hanviet_remote WHERE word = ?')
-    .get(word) as { han?: string | null; reading?: string | null; fetched_at?: number } | undefined
+    .prepare('SELECT han, reading, mean, fetched_at FROM hanviet_remote WHERE word = ?')
+    .get(word) as
+    | { han?: string | null; reading?: string | null; mean?: string | null; fetched_at?: number }
+    | undefined
   if (row === undefined) {
     return undefined
   }
-  return { han: row.han ?? '', reading: row.reading ?? '', fetchedAt: row.fetched_at ?? 0 }
+  return {
+    han: row.han ?? '',
+    reading: row.reading ?? '',
+    mean: row.mean ?? '',
+    fetchedAt: row.fetched_at ?? 0,
+  }
 }
 
 /** Stores one Mazii answer; `entry === null` records the miss (han = ''). */
@@ -139,16 +188,27 @@ export function saveRemoteHanViet(
   now: number = Math.trunc(Date.now() / 1000),
 ): void {
   db.prepare(
-    'INSERT OR REPLACE INTO hanviet_remote (word, han, reading, fetched_at) VALUES (?, ?, ?, ?)',
-  ).run(word, entry?.han ?? '', entry?.reading ?? '', now)
+    'INSERT OR REPLACE INTO hanviet_remote (word, han, reading, mean, fetched_at) VALUES (?, ?, ?, ?, ?)',
+  ).run(word, entry?.han ?? '', entry?.reading ?? '', entry?.mean ?? '', now)
 }
 
 export function lookupHanViet(db: Database, word: string): HanVietEntry | undefined {
-  const row = db.prepare('SELECT han, reading FROM hanviet WHERE word = ?').get(word) as
-    | { han?: string; reading?: string }
+  const row = db.prepare('SELECT han, reading, mean FROM hanviet WHERE word = ?').get(word) as
+    | { han?: string; reading?: string; mean?: string }
     | undefined
   if (row?.han === undefined || row.han === '') {
     return undefined
   }
-  return { han: row.han, reading: row.reading ?? '' }
+  return { han: row.han, reading: row.reading ?? '', mean: row.mean ?? '' }
+}
+
+/**
+ * Hán Việt of a single kanji, using the table derived from the dictionary's compounds
+ * (壊 -> HOẠI). Undefined when no compound ever gave that kanji a syllable.
+ */
+export function lookupHanVietKanji(db: Database, kanji: string): string | undefined {
+  const row = db.prepare('SELECT han FROM hanviet_kanji WHERE kanji = ?').get(kanji) as
+    | { han?: string }
+    | undefined
+  return row?.han !== undefined && row.han !== '' ? row.han : undefined
 }

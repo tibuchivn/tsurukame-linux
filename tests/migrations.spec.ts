@@ -47,6 +47,7 @@ describe('local cache schema', () => {
       'audio_urls',
       'error_log',
       'hanviet',
+      'hanviet_kanji',
       'hanviet_meta',
       'hanviet_remote',
       'level_progressions',
@@ -87,7 +88,7 @@ describe('local cache schema', () => {
   it('starts a fresh database at the squashed version and reaches SCHEMA_VERSION', () => {
     const db = new DatabaseSync(':memory:')
     expect(migrate(db, 0)).toBe(SCHEMA_VERSION)
-    expect(SCHEMA_VERSION).toBe(17)
+    expect(SCHEMA_VERSION).toBe(18)
     expect(INITIAL_SCHEMA_VERSION).toBe(8)
     // Idempotent: re-running from the current version changes nothing.
     expect(migrate(db, SCHEMA_VERSION)).toBe(SCHEMA_VERSION)

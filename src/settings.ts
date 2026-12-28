@@ -47,6 +47,11 @@ export interface AppSettings {
    * (port-only; the iOS app ends as soon as the current batch is done). Clamped 0..50.
    */
   wrapUpExtraItems: number
+  /**
+   * Mazii integration (port-only): Hán Việt, per-kanji breakdown and Vietnamese senses,
+   * from the bundled Mazii dictionary and the Mazii API fallback. Off hides all of it.
+   */
+  maziiIntegration: boolean
   /** Interface language (not an iOS setting — the port ships two locales). */
   uiLocale: UiLocale
 }
@@ -68,6 +73,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   fontSize: 1,
   reviewOrder: 'random',
   wrapUpExtraItems: 5,
+  maziiIntegration: false,
   uiLocale: 'vi',
 }
 
@@ -163,6 +169,7 @@ export function normalizeSettings(raw: unknown): AppSettings {
         DEFAULT_SETTINGS.wrapUpExtraItems,
       ),
     ),
+    maziiIntegration: bool(source.maziiIntegration, DEFAULT_SETTINGS.maziiIntegration),
     uiLocale: source.uiLocale === 'en' ? 'en' : 'vi',
   }
 }

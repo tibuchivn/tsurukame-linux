@@ -15,6 +15,7 @@ import {
   hanVietIsImported,
   importHanViet,
   lookupHanViet,
+  lookupHanVietKanji,
 } from '../src/server/hanViet.js'
 
 function freshDb(): Database {
@@ -31,7 +32,14 @@ beforeEach(() => {
   writeFileSync(
     dictPath,
     gzipSync(
-      Buffer.from('日\tひ\tNHẬT\n食べる\tたべる\tTHỰC\n崖っぷち\tがけっぷち\tNHAI\n', 'utf8'),
+      Buffer.from(
+        '日\tひ\tNHẬT\tmặt trời\n' +
+          '食べる\tたべる\tTHỰC\tăn\n' +
+          '崖っぷち\tがけっぷち\tNHAI\tvực núi\n' +
+          '破壊\tはかい\tPHÁ HOẠI\tsự phá hoại; sự phá hủy\n' +
+          '壊す\tこわす\tHOẠI\tđánh vỡ\n',
+        'utf8',
+      ),
     ),
   )
   process.env.TSURUKAME_HANVIET_DICT = dictPath
@@ -56,12 +64,28 @@ describe('bundled Hán Việt dictionary', () => {
   it('imports only the words the catalogue asks for', () => {
     const db = freshDb()
     expect(importHanViet(db, ['日', '食べる', '存在しない'])).toBe(2)
-    expect(lookupHanViet(db, '日')).toEqual({ han: 'NHẬT', reading: 'ひ' })
-    expect(lookupHanViet(db, '食べる')).toEqual({ han: 'THỰC', reading: 'たべる' })
+    expect(lookupHanViet(db, '日')).toEqual({ han: 'NHẬT', reading: 'ひ', mean: 'mặt trời' })
+    expect(lookupHanViet(db, '食べる')).toEqual({ han: 'THỰC', reading: 'たべる', mean: 'ăn' })
     // In the dictionary but not in the catalogue.
     expect(lookupHanViet(db, '崖っぷち')).toBeUndefined()
     // Not in the dictionary at all.
     expect(lookupHanViet(db, '存在しない')).toBeUndefined()
+    db.close()
+  })
+
+  it('keeps the Vietnamese senses and derives per-kanji Hán Việt from the compounds', () => {
+    const db = freshDb()
+    importHanViet(db, ['日', '食べる', '破壊', '壊す'])
+    expect(lookupHanViet(db, '破壊')).toEqual({
+      han: 'PHÁ HOẠI',
+      reading: 'はかい',
+      mean: 'sự phá hoại; sự phá hủy',
+    })
+    // No single-character 壊 row in the dictionary: the compounds give it HOẠI anyway.
+    expect(lookupHanViet(db, '壊')).toBeUndefined()
+    expect(lookupHanVietKanji(db, '壊')).toBe('HOẠI')
+    expect(lookupHanVietKanji(db, '破')).toBe('PHÁ')
+    expect(lookupHanVietKanji(db, '存')).toBeUndefined()
     db.close()
   })
 

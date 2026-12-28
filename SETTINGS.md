@@ -4,7 +4,7 @@
 issue tracker mentioned 36, which is a subset of the same file. This is where each one
 stands in the Linux port.
 
-## Implemented: 15 iOS keys + 2 port-only keys
+## Implemented: 15 iOS keys + 3 port-only keys
 
 Stored in `~/.config/tsurukame/settings.json` (JSON file, not a SQLite table — different from
 the iOS `UserDefaults`), validated and clamped in `src/settings.ts`, and applied where noted:
@@ -15,6 +15,7 @@ the iOS `UserDefaults`), validated and clamped in `src/settings.ts`, and applied
 | `lessonOrder` | `src/server/session.ts` (queue / review options) |
 | `lessonBatchSize` | `src/server/session.ts` / `src/settings.ts` (clamped in settings) |
 | `wrapUpExtraItems` (port-only) | `src/server/session.ts`: random subjects added to the wrap-up queue (default 5, 0..50) |
+| `maziiIntegration` (port-only) | `src/server/session.ts`: Hán Việt, kanji breakdown and Vietnamese senses from Mazii data; off by default hides them and stops API calls |
 | `reviewOrder` | `src/server/session.ts`: `random` (default, like iOS) shuffles the due queue; `level` keeps level/subject order |
 | `reviewBatchSize` | `src/server/session.ts` (review engine options) |
 | `reviewItemsLimit` | `src/server/session.ts` (review engine options) |
@@ -28,8 +29,8 @@ the iOS `UserDefaults`), validated and clamped in `src/settings.ts`, and applied
 | `showKanaOnlyVocab` | `src/server/session.ts` (queue / review options) |
 | `playAudioAutomatically` | `src/server/session.ts` / `src/settings.ts` (clamped in settings) |
 
-Port-only keys (not in the iOS app): `uiLocale` (`vi` / `en`, see `src/ui/i18n.ts`) and
-`wrapUpExtraItems` (random subjects added to the wrap-up queue, in the table above).
+Port-only keys (not in the iOS app): `uiLocale` (`vi` / `en`, see `src/ui/i18n.ts`),
+`wrapUpExtraItems` and `maziiIntegration` (in the table above).
 
 ## Deliberately skipped: Anki mode (3 keys)
 

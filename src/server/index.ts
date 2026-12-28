@@ -199,7 +199,12 @@ const server = createServer(async (req, res) => {
       // reaches the network.
       const remote = url.searchParams.get('remote') === '1'
       const entry = remote ? await session.hanVietOnline(word) : session.hanViet(word)
-      send(200, { word, han: entry?.han ?? null, reading: entry?.reading ?? null })
+      send(200, {
+        word,
+        han: entry?.han ?? null,
+        reading: entry?.reading ?? null,
+        mean: entry?.mean ?? null,
+      })
       return
     }
 

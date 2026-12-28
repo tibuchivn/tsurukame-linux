@@ -32,6 +32,8 @@
   let inputError = ''
   let busy = false
   let showAccuracy = true
+  /** Mazii integration (Hán Việt, kanji breakdown, Vietnamese senses) — off hides all of it. */
+  let maziiOn = false
   let answerEl: HTMLInputElement | null = null
 
   /** Theory card shown after a wrong answer: the right value + the mnemonic for it. */
@@ -43,6 +45,8 @@
     hint?: string
     /** Hán Việt, only once the reading for this word has been answered (never for a meaning). */
     han: string | null
+    /** Vietnamese senses of the word (Mazii), shown under the answer. */
+    vi: string | null
   }
   let reveal: Reveal | null = null
 
@@ -53,8 +57,11 @@
   let pending: ReviewState | null = null
   let paused = false
 
-  /** subjectId -> Hán Việt from the bundled dictionary (local lookup, no network). */
-  let hanviet: Record<number, { han: string | null; reading: string | null }> = {}
+  /** subjectId -> Hán Việt / Vietnamese senses from the bundled dictionary (no network). */
+  let hanviet: Record<
+    number,
+    { han: string | null; reading: string | null; mean: string | null }
+  > = {}
 
   /** One kanji of the answered word, with its Hán Việt (local dictionary). */
   type KanjiHint = { char: string; han: string | null }
@@ -65,6 +72,8 @@
     reading: string | null
     han: string | null
     meaning: string | null
+    /** Vietnamese senses (Mazii integration only). */
+    vi: string | null
     kanji: KanjiHint[]
   } | null = null
 
@@ -74,6 +83,9 @@
   const KANJI = /^[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]$/
 
   async function hanOfChar(char: string): Promise<string | null> {
+    if (!maziiOn) {
+      return null
+    }
     if (char in kanjiHan) {
       return kanjiHan[char]
     }
@@ -93,42 +105,50 @@
    * reads:   word · reading · Meaning / Kanji / 関 - QUAN / 心 - TÂM
    */
   async function buildLastWord(asked: ReviewQuestion): Promise<void> {
-    const entry = await ensureHan(asked.subjectId, asked.japanese)
+    const entry = maziiOn
+      ? await ensureHan(asked.subjectId, asked.japanese)
+      : { han: null, reading: null, mean: null }
     let meaning: string | null = null
     const kanji: KanjiHint[] = []
     if (asked.type === 'vocabulary') {
       try {
         const detail = await api.subject(asked.subjectId)
         meaning = detail.meanings[0] ?? null
-        const chars = [
-          ...new Set(
-            detail.components
-              .map((component) => component.japanese)
-              .filter((char) => KANJI.test(char)),
-          ),
-        ]
-        const hans = await Promise.all(chars.map((char) => hanOfChar(char)))
-        chars.forEach((char, index) => kanji.push({ char, han: hans[index] ?? null }))
+        if (maziiOn) {
+          const chars = [
+            ...new Set(
+              detail.components
+                .map((component) => component.japanese)
+                .filter((char) => KANJI.test(char)),
+            ),
+          ]
+          const hans = await Promise.all(chars.map((char) => hanOfChar(char)))
+          chars.forEach((char, index) => kanji.push({ char, han: hans[index] ?? null }))
+        }
       } catch {
         // No breakdown is fine; fall back to the plain line.
       }
     }
     lastWord = {
       japanese: asked.japanese,
-      reading: asked.reading ?? entry?.reading ?? null,
-      han: entry?.han ?? null,
+      reading: asked.reading ?? entry.reading ?? null,
+      han: entry.han,
       meaning,
+      vi: entry.mean,
       kanji,
     }
   }
 
   async function preloadHan(subjectId: number, japanese: string): Promise<void> {
-    if (hanviet[subjectId] !== undefined) {
+    if (!maziiOn || hanviet[subjectId] !== undefined) {
       return
     }
     try {
       const entry = await api.hanViet(japanese)
-      hanviet = { ...hanviet, [subjectId]: { han: entry.han, reading: entry.reading } }
+      hanviet = {
+        ...hanviet,
+        [subjectId]: { han: entry.han, reading: entry.reading, mean: entry.mean },
+      }
     } catch {
       // No Hán Việt line is fine; the review itself must not care.
     }
@@ -141,18 +161,21 @@
   async function ensureHan(
     subjectId: number,
     japanese: string,
-  ): Promise<{ han: string | null; reading: string | null }> {
+  ): Promise<{ han: string | null; reading: string | null; mean: string | null }> {
+    if (!maziiOn) {
+      return { han: null, reading: null, mean: null }
+    }
     const known = hanviet[subjectId]
     if (known !== undefined && known.han !== null) {
       return known
     }
     try {
       const entry = await api.hanViet(japanese, true)
-      const value = { han: entry.han, reading: entry.reading }
+      const value = { han: entry.han, reading: entry.reading, mean: entry.mean }
       hanviet = { ...hanviet, [subjectId]: value }
       return value
     } catch {
-      return known ?? { han: null, reading: null }
+      return known ?? { han: null, reading: null, mean: null }
     }
   }
 
@@ -194,6 +217,7 @@
     try {
       const settings = await api.settings()
       showAccuracy = settings.showReviewAccuracy
+      maziiOn = settings.maziiIntegration
       document.documentElement.style.setProperty('--jp-scale', String(settings.fontSize))
     } catch {
       // Settings are optional here.
@@ -361,8 +385,11 @@
         if (asked !== null) {
           const built = await buildReveal(asked.subjectId, asked.taskType)
           const wordDone = asked.taskType === 'reading' || asked.type === 'radical'
-          const hin = wordDone ? (await ensureHan(asked.subjectId, asked.japanese)).han : null
-          reveal = built === null ? null : { ...built, han: hin }
+          const entry = maziiOn
+            ? await ensureHan(asked.subjectId, asked.japanese)
+            : { han: null, reading: null, mean: null }
+          const hin = wordDone ? entry.han : null
+          reveal = built === null ? null : { ...built, han: hin, vi: entry.mean }
         }
       }
       if (paused === false && state.finished) {
@@ -603,9 +630,9 @@
       <p class="last-word-main">
         <span class="jp">{lastWord.japanese}</span>
         {#if lastWord.reading} · <span class="jp">{lastWord.reading}</span>{/if}
-        {#if lastWord.kanji.length > 0}
-          {#if lastWord.meaning} · <span class="meaning">{lastWord.meaning}</span>{/if}
-        {:else if lastWord.han}
+        {#if lastWord.meaning} · <span class="meaning">{lastWord.meaning}</span>{/if}
+        {#if lastWord.vi} · <span class="vi-meaning">{lastWord.vi}</span>{/if}
+        {#if lastWord.kanji.length === 0 && lastWord.han}
           · <span class="han">{lastWord.han}</span>
         {/if}
       </p>
@@ -628,6 +655,9 @@
       {/if}
       <h3>{$t('reviews.correctAnswer')}</h3>
       <p class="jp correct-answer">{reveal.correct}</p>
+      {#if reveal.vi}
+        <p class="vi-meaning">{reveal.vi}</p>
+      {/if}
       {#if reveal.mnemonic.length > 0}
         <h3>{$t(reveal.taskType === 'meaning' ? 'detail.meaningMnemonic' : 'detail.readingMnemonic')}</h3>
         <p class="mnemonic">

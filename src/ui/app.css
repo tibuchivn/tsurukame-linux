@@ -84,3 +84,8 @@ input[type='radio'] {
 .error {
   color: #ff8080;
 }
+
+.vi-meaning {
+  color: var(--muted);
+  margin: 0.15rem 0 0.35rem;
+}

@@ -29,19 +29,22 @@ Repo không kèm nội dung WaniKani — bạn đăng nhập bằng API token c�
 - **Wrap up** — không nhận thêm từ mới, hoàn tất từ đang làm, hỏi lại mọi từ đã sai trong
   phiên, cộng thêm `wrapUpExtraItems` từ ngẫu nhiên chưa gặp (mặc định 5). Dòng đầu hiện đếm
   ngược số từ còn lại (`wrap up · còn 3 mục`).
-- **Hán Việt** — từ điển Mazii đóng gói sẵn, thiếu thì hỏi API của Mazii (xem
-  [Từ điển Hán Việt](#từ-điển-hán-việt)). Khi từ đã xong task cuối: từ vựng hiện từ · reading ·
-  nghĩa, rồi `Kanji` kèm Hán Việt từng chữ
+- **Mazii integration** (mặc định tắt, bật bằng `maziiIntegration` trong Cài đặt) — Hán
+  Việt, Hán Việt từng chữ và nghĩa tiếng Việt, lấy từ từ điển Mazii đóng gói sẵn và API
+  Mazii khi từ điển thiếu (xem [Từ điển Hán Việt](#từ-điển-hán-việt)). Khi từ đã xong task
+  cuối: từ vựng hiện từ · reading · nghĩa · nghĩa tiếng Việt, rồi `Kanji` kèm Hán Việt từng
+  chữ
 
   ```
-  夜明け · よあけ · Dawn
+  破壊 · はかい · Destruction · sự phá hoại; sự phá hủy; vết đứt gãy
   Kanji
-  夜 - DẠ
-  明 - MINH
+  破 - PHÁ
+  壊 - HOẠI
   ```
 
   còn kanji/radical giữ dạng một dòng `日 · にち · NHẬT`. Sai nghĩa thì không hiện Hán Việt (sẽ
-  lộ reading), sai reading thì có. Trang chi tiết từ và card lesson cũng hiện Hán Việt.
+  lộ reading), sai reading thì có. Card đáp án, trang chi tiết từ và card lesson cũng hiện
+  nghĩa tiếng Việt. Tắt setting (mặc định) thì không hiện gì của phần này và không gọi API.
 - **Audio** — giọng đọc của WaniKani ở trang chi tiết từ và card teach của lesson (control
   `<audio>` gốc của trình duyệt, `playAudioAutomatically` trong Cài đặt).
 - **Độ chính xác trong phiên** — header hiện `x/y xong · còn z · đúng/đã trả lời (N%)`.
@@ -57,10 +60,10 @@ Repo không kèm nội dung WaniKani — bạn đăng nhập bằng API token c�
   một cột ghi `+N` review mở ra, đường đi qua tổng cộng dồn), và **Lỗi gần đây**: những câu
   trả lời sai mới nhất trong app (từ, sai phần nào, bạn đã gõ gì, lúc nào), bấm để xem chi
   tiết. Mở dashboard thì app tự sync với WaniKani một lần; nút **Refresh** chạy lại việc đó.
-- **Offline** — catalogue trong SQLite đúng schema của iOS (migration 9–17), sync
+- **Offline** — catalogue trong SQLite đúng schema của iOS (migration 9–18), sync
   `updated_after`, mở app không cần mạng, hàng đợi `pending_progress` tự flush lần sync sau,
   dashboard hiện badge `offline` khi cần.
-- **UI** Việt/Anh, 17 key settings, token lưu keyring, log xoay vòng 5 MB.
+- **UI** Việt/Anh, 18 key settings, token lưu keyring, log xoay vòng 5 MB.
 - **Màu theo loại từ** — radical xanh, kanji hồng, vocabulary tím, ở cả review và lesson.
 - **Icon** — con crabigator: đầu cá sấu xanh lá với hai càng cua hồng, vẽ tay trong
   `assets/icon.svg` rồi rasterise ra `src-tauri/icons` (32–512 px, `.ico`, `.icns`).
@@ -96,7 +99,7 @@ npm run server:demo        # dữ liệu demo, không gọi API: http://127.0.0.
 npm run server             # tài khoản thật (dán token ở màn Login)
 npm run dev:ui             # Vite HMR ở :5199, proxy /api sang sidecar :8787
 
-npm test                   # vitest, 393 test
+npm test                   # vitest, 401 test
 npm run typecheck          # tsc --noEmit
 
 npx tauri dev              # vỏ desktop ở chế độ dev
@@ -134,13 +137,17 @@ Biến môi trường: `PORT` (mặc định 8787), `UI_ROOT` (`dist/ui`), `TSUR
   ([PainterHalver/mazii_to_yomichan](https://github.com/PainterHalver/mazii_to_yomichan),
   release 1.1, zip 11 MB, 266 886 mục; dữ liệu 2022).
 - `scripts/build-hanviet.mjs` tải zip một lần vào `~/.cache/tsurukame`, giữ lại
-  `word <tab> reading <tab> hán việt` (174 966 từ, 2,6 MB gzip) thành `dist/hanviet.tsv.gz`,
-  và .deb đóng gói file đó. **Không commit từ điển vào git** (dữ liệu của Mazii).
+  `word <tab> reading <tab> hán việt <tab> nghĩa tiếng Việt` (174 966 từ, 5,2 MB gzip)
+  thành `dist/hanviet.tsv.gz`, và .deb đóng gói file đó. **Không commit từ điển vào git**
+  (dữ liệu của Mazii). Những dòng glossary tiếng Anh lẫn vào nghĩa tiếng Việt bị loại.
 - Lúc chạy, sidecar chỉ import các từ có trong catalogue WaniKani vào bảng `hanviet` của
-  `cache.db` (≈7 400 dòng với tài khoản 9 400 từ, ~230 ms một lần).
+  `cache.db` (≈7 400 dòng với tài khoản 9 400 từ, ~230 ms một lần). Cùng lượt đó nó bỏ
+  phiếu Hán Việt cho từng chữ từ mọi từ ghép (破壊 = PHÁ HOẠI → 破 = PHÁ, 壊 = HOẠI) vào
+  bảng `hanviet_kanji` (4 780 chữ): nhờ vậy chữ không có entry một chữ trong từ điển (壊)
+  vẫn có reading. 2 097/2 104 kanji WaniKani có; 7 chữ không có là kokuji như 込, 畑, 枠.
 - Độ phủ trong tài khoản đầy đủ (9 371 subject): 8 342 subject có Hán Việt — từ vựng 97 %
   (6 589/6 776), kanji 68 % (1 431/2 104), radical 66 % (322/491). Từ loại kana thì không
-  bao giờ có.
+  bao giờ có. Nghĩa tiếng Việt có cho 6 596/6 776 từ vựng (97 %).
 - `TSURUKAME_HANVIET_DICT=/đường/dẫn/hanviet.tsv.gz` để dùng bản khác.
 - Từ nào từ điển đóng gói không có thì lần đầu được *hiển thị* (trang chi tiết từ, card
   lesson, đáp án lúc ôn) app hỏi API từ điển của chính Mazii
@@ -149,13 +156,15 @@ Biến môi trường: `PORT` (mặc định 8787), `UI_ROOT` (`dist/ui`), `TSUR
   có" thì nhớ 30 ngày, lỗi mạng thì không lưu. Chỉ tin câu trả lời khớp đúng từ (trùng từ,
   trùng reading, hoặc gốc kanji của động từ する) — tìm kiếm của Mazii mờ lắm, hỏi 二万 nó
   trả 万万 nên app không hiện bừa. Từ toàn kana thì không hỏi.
-- `TSURUKAME_NO_MAZII=1` tắt hẳn việc gọi API (dùng hoàn toàn offline).
+- `TSURUKAME_NO_MAZII=1` tắt hẳn việc gọi API (dùng hoàn toàn offline). Setting
+  `maziiIntegration` (Cài đặt → Mazii, mặc định tắt) ẩn toàn bộ phần này — Hán Việt, dải
+  `Kanji`, nghĩa tiếng Việt — và không gọi API nữa.
 
 ## Dữ liệu và file
 
 | Gì | Ở đâu |
 |---|---|
-| Catalogue / cache | `~/.local/share/tsurukame/cache.db` (`node:sqlite`, schema 17) |
+| Catalogue / cache | `~/.local/share/tsurukame/cache.db` (`node:sqlite`, schema 18) |
 | Log (xoay vòng 5 MB) | `~/.local/share/tsurukame/log/server.log` |
 | Settings | `~/.config/tsurukame/settings.json` |
 | API token | keyring (`secret-tool`, service `tsurukame`), fallback file 0600 `~/.config/tsurukame/token` |
@@ -165,16 +174,16 @@ Token không bao giờ được ghi vào repo hay log (chỉ có fingerprint ng�
 
 ## Settings
 
-17 key trong `settings.json`: `showKanaOnlyVocab`, `prioritizeCurrentLevel`, `lessonOrder`,
+18 key trong `settings.json`: `showKanaOnlyVocab`, `prioritizeCurrentLevel`, `lessonOrder`,
 `groupMeaningReading`, `reviewBatchSize`, `meaningFirst`, `lessonBatchSize`,
 `reviewItemsLimitEnabled`, `reviewItemsLimit`, `exactMatch`, `showReviewAccuracy`,
 `playAudioAutomatically`, `blurContextSentences`, `fontSize`, `reviewOrder`,
-`wrapUpExtraItems`, `uiLocale`.
+`wrapUpExtraItems`, `maziiIntegration`, `uiLocale`.
 
 [`SETTINGS.md`](SETTINGS.md) phân loại đủ 60 key trong `Settings.swift` của iOS: 15 đã port,
-2 key riêng của bản port (`uiLocale`, `wrapUpExtraItems`), 3 key Anki mode cố ý bỏ, 4 key
-credential thay bằng keyring, 38 chưa làm (thông báo, audio offline, một phần luồng review,
-phần thẩm mỹ).
+3 key riêng của bản port (`uiLocale`, `wrapUpExtraItems`, `maziiIntegration`), 3 key Anki
+mode cố ý bỏ, 4 key credential thay bằng keyring, 38 chưa làm (thông báo, audio offline, một
+phần luồng review, phần thẩm mỹ).
 
 Xem thêm [`PORT-PLAN.md`](PORT-PLAN.md) — mục 0 liệt kê chỗ đã khác kế hoạch ban đầu — và
 [`ORACLE-README.md`](ORACLE-README.md) cho golden corpus.

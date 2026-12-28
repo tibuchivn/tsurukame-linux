@@ -81,6 +81,7 @@ export interface AppSettings {
   fontSize: number
   reviewOrder: 'random' | 'level'
   wrapUpExtraItems: number
+  maziiIntegration: boolean
   uiLocale: 'vi' | 'en'
 }
 
@@ -154,6 +155,8 @@ export interface HanViet {
   word: string
   han: string | null
   reading: string | null
+  /** Vietnamese senses from the same dictionary ("sự phá hoại; sự phá hủy"). */
+  mean: string | null
 }
 
 

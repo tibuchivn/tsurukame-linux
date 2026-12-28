@@ -6,11 +6,11 @@
 // Node's SQLite build has DQS disabled, so those are ported as '' here — same value,
 // stricter literal. Migration semantics are otherwise verbatim.
 //
-// Versions 9..17; a fresh database jumps to INITIAL_SCHEMA_VERSION first, exactly
+// Versions 9..18; a fresh database jumps to INITIAL_SCHEMA_VERSION first, exactly
 // like the original (`if currentVersion == 0 { currentVersion = kInitialSchemaVersion }`).
 
 export const INITIAL_SCHEMA_VERSION = 8
-export const SCHEMA_VERSION = 17
+export const SCHEMA_VERSION = 18
 
 /** Index i holds the migration that upgrades version INITIAL_SCHEMA_VERSION + 1 + i. */
 export const MIGRATIONS: readonly string[] = [
@@ -155,6 +155,18 @@ export const MIGRATIONS: readonly string[] = [
       han TEXT,
       reading TEXT,
       fetched_at INTEGER NOT NULL
+    ) WITHOUT ROWID;
+  `,
+  // Version 18 — Vietnamese senses from the bundled dictionary (`hanviet.mean`), per-kanji
+  // Hán Việt derived from its compound entries (`hanviet_kanji`), and the same sense cached
+  // with Mazii API answers (`hanviet_remote.mean`).
+  `
+    ALTER TABLE hanviet ADD COLUMN mean TEXT;
+    ALTER TABLE hanviet_remote ADD COLUMN mean TEXT;
+    CREATE TABLE hanviet_kanji (
+      kanji TEXT PRIMARY KEY,
+      han TEXT,
+      votes INTEGER NOT NULL
     ) WITHOUT ROWID;
   `,
 ]

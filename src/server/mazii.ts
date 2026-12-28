@@ -84,7 +84,8 @@ export function parseMaziiHanViet(
   if (chosen === undefined) {
     return null
   }
-  return { han: String(chosen.han).trim(), reading: kanaOf(chosen) }
+  const shortMean = typeof chosen.short_mean === 'string' ? chosen.short_mean.trim() : ''
+  return { han: String(chosen.han).trim(), reading: kanaOf(chosen), mean: shortMean }
 }
 
 /**

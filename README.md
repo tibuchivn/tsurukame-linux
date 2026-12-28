@@ -30,20 +30,23 @@ No WaniKani content is bundled — you sign in with your own API token.
 - **Wrap up** — stops new subjects from coming in, finishes the subject in hand, re-asks
   every subject missed in the session, and adds `wrapUpExtraItems` random subjects not seen
   yet (default 5). The header counts the wrap-up queue down (`wrap up · 3 left`).
-- **Hán Việt** — bundled Mazii dictionary plus a Mazii API fallback for words it lacks
-  (see [Hán Việt dictionary](#hán-việt-dictionary)). Once the word's last task is done, a
-  vocabulary shows the word · reading · meaning, then `Kanji` with each kanji's Hán Việt
+- **Mazii integration** (off by default, `maziiIntegration` in Settings) — Hán Việt,
+  per-kanji Hán Việt and Vietnamese meanings, from the bundled Mazii dictionary plus the
+  Mazii API for words it lacks (see [Hán Việt dictionary](#hán-việt-dictionary)). Once the
+  word's last task is done, a vocabulary shows the word · reading · meaning · Vietnamese
+  senses, then `Kanji` with each kanji's Hán Việt
 
   ```
-  夜明け · よあけ · Dawn
+  破壊 · はかい · Destruction · sự phá hoại; sự phá hủy; vết đứt gãy
   Kanji
-  夜 - DẠ
-  明 - MINH
+  破 - PHÁ
+  壊 - HOẠI
   ```
 
-  and single words (kanji, radicals) keep the one-liner `日 · にち · NHẬT`. A wrong meaning
-  never shows Hán Việt (it would give the reading away); a wrong reading does. The subject
-  page and the lesson card show it too.
+  and single words (kanji, radicals) keep `日 · にち · NHẬT`. A wrong meaning never shows
+  Hán Việt (it would give the reading away); a wrong reading does. The answer card, the
+  subject page and the lesson card show the Vietnamese senses too. With the setting off
+  (the default) none of this appears and no API is called.
 - **Audio** — WaniKani voice-actor clips on the subject page and the lesson teach card
   (native `<audio>` controls, `playAudioAutomatically` in Settings).
 - **Live accuracy** — the review header shows `x/y done · z left · correct/answered (N%)`.
@@ -60,10 +63,10 @@ No WaniKani content is bundled — you sign in with your own API token.
   **Recent mistakes**: the latest wrong answers made in this app (word, what was missed,
   what you typed, when), clickable for detail. Opening the dashboard syncs with WaniKani
   once by itself; the **Refresh** button repeats that sync.
-- **Offline** — catalogue in SQLite using the iOS schema (migrations 9–17), `updated_after`
+- **Offline** — catalogue in SQLite using the iOS schema (migrations 9–18), `updated_after`
   sync, start without a network, `pending_progress` queue flushed on the next sync, and
   `offline` badge on the dashboard.
-- **UI** in Vietnamese and English, 17 settings, token in the OS keyring, rotating log file.
+- **UI** in Vietnamese and English, 18 settings, token in the OS keyring, rotating log file.
 - **Subject colours** — radical blue, kanji pink, vocabulary purple, in reviews and lessons.
 - **Icon** — the crabigator: a green crocodile head with two pink crab pincers, drawn as
   `assets/icon.svg` and rasterised into `src-tauri/icons` (32–512 px, `.ico`, `.icns`).
@@ -100,7 +103,7 @@ npm run server:demo        # demo data, no API calls: http://127.0.0.1:8787
 npm run server             # real account (paste the token on the login screen)
 npm run dev:ui             # Vite with HMR on :5199, proxies /api to the sidecar on :8787
 
-npm test                   # vitest, 393 tests
+npm test                   # vitest, 401 tests
 npm run typecheck          # tsc --noEmit
 
 npx tauri dev              # desktop shell in dev mode
@@ -140,13 +143,20 @@ Environment: `PORT` (default 8787), `UI_ROOT` (`dist/ui`), `TSURUKAME_DB`
   ([PainterHalver/mazii_to_yomichan](https://github.com/PainterHalver/mazii_to_yomichan),
   release 1.1, 11 MB zip, 266 886 entries; data as of 2022).
 - `scripts/build-hanviet.mjs` downloads the zip once into `~/.cache/tsurukame`, keeps
-  `word <tab> reading <tab> hán việt` (174 966 words, 2.6 MB gzip) as `dist/hanviet.tsv.gz`,
-  and the .deb ships that file. **The generated dictionary is not committed** (Mazii data).
+  `word <tab> reading <tab> hán việt <tab> nghĩa tiếng Việt` (174 966 words, 5.2 MB gzip) as
+  `dist/hanviet.tsv.gz`, and the .deb ships that file. **The generated dictionary is not
+  committed** (Mazii data). English glossary lines mixed into Mazii's Vietnamese senses are
+  dropped.
 - At runtime the sidecar imports only the words in your WaniKani catalogue into the
-  `hanviet` table of `cache.db` (≈7 400 rows for a 9 400-word account, ~230 ms once).
+  `hanviet` table of `cache.db` (≈7 400 rows for a 9 400-word account, ~230 ms once). The
+  same pass votes a per-kanji Hán Việt from every compound (破壊 = PHÁ HOẠI → 破 = PHÁ,
+  壊 = HOẠI) and stores it in `hanviet_kanji` (4 780 kanji): that is how a kanji the
+  dictionary has no single-character entry for (壊) still gets its reading. 2 097/2 104
+  WaniKani kanji get one; the 7 without are kokuji like 込, 畑, 枠.
 - Coverage in a full account (9 371 subjects): 8 342 have a Hán Việt reading — vocabulary
   97 % (6 589/6 776), kanji 68 % (1 431/2 104), radicals 66 % (322/491). Kana-only
-  vocabulary never has one.
+  vocabulary never has one. Vietnamese senses cover 6 596 of 6 776 vocabulary words
+  (97 %).
 - `TSURUKAME_HANVIET_DICT=/path/to/hanviet.tsv.gz` points the app at another copy.
 - Words the bundled dictionary lacks are looked up on Mazii's own dictionary API
   (`POST https://mazii.net/api/search`, the endpoint mazii.net's web app uses — no key) the
@@ -155,13 +165,15 @@ Environment: `PORT` (default 8787), `UI_ROOT` (`dist/ui`), `TSURUKAME_DB`
   network errors not at all. Only answers that really match the word are trusted (exact
   word, same reading, or the kanji stem of a する-verb) — Mazii's fuzzy search would happily
   answer 二万 with 万万, which is not shown. Kana-only words are never asked.
-- `TSURUKAME_NO_MAZII=1` turns the remote lookup off (fully offline installs).
+- `TSURUKAME_NO_MAZII=1` turns the remote lookup off (fully offline installs). The
+  `maziiIntegration` setting (Settings → Mazii, default off) hides the whole block —
+  Hán Việt, kanji breakdown, Vietnamese senses — and stops every lookup.
 
 ## Data and files
 
 | What | Where |
 |---|---|
-| Catalogue / cache | `~/.local/share/tsurukame/cache.db` (`node:sqlite`, schema 17) |
+| Catalogue / cache | `~/.local/share/tsurukame/cache.db` (`node:sqlite`, schema 18) |
 | Log (rotates at 5 MB) | `~/.local/share/tsurukame/log/server.log` |
 | Settings | `~/.config/tsurukame/settings.json` |
 | API token | OS keyring (`secret-tool`, service `tsurukame`), 0600 file fallback `~/.config/tsurukame/token` |
@@ -171,16 +183,16 @@ The token is never written to the repository or the log (only a short fingerprin
 
 ## Settings
 
-17 keys in `settings.json`: `showKanaOnlyVocab`, `prioritizeCurrentLevel`, `lessonOrder`,
+18 keys in `settings.json`: `showKanaOnlyVocab`, `prioritizeCurrentLevel`, `lessonOrder`,
 `groupMeaningReading`, `reviewBatchSize`, `meaningFirst`, `lessonBatchSize`,
 `reviewItemsLimitEnabled`, `reviewItemsLimit`, `exactMatch`, `showReviewAccuracy`,
 `playAudioAutomatically`, `blurContextSentences`, `fontSize`, `reviewOrder`,
-`wrapUpExtraItems`, `uiLocale`.
+`wrapUpExtraItems`, `maziiIntegration`, `uiLocale`.
 
 [`SETTINGS.md`](SETTINGS.md) classifies all 60 keys of the iOS `Settings.swift`: 15 ported,
-2 port-only (`uiLocale`, `wrapUpExtraItems`), 3 Anki-mode keys deliberately skipped,
-4 credential keys handled by the keyring, 38 not implemented (notifications, offline audio,
-part of the review flow, visual extras).
+3 port-only (`uiLocale`, `wrapUpExtraItems`, `maziiIntegration`), 3 Anki-mode keys
+deliberately skipped, 4 credential keys handled by the keyring, 38 not implemented
+(notifications, offline audio, part of the review flow, visual extras).
 
 See also [`PORT-PLAN.md`](PORT-PLAN.md) — section 0 lists where the implementation differs
 from the original plan — and [`ORACLE-README.md`](ORACLE-README.md) for the golden corpus.

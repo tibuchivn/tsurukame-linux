@@ -190,6 +190,18 @@
   </section>
 
   <section class="card">
+    <h3>{$t('settings.mazii')}</h3>
+    <label class="setting">
+      <input
+        type="checkbox"
+        checked={settings.maziiIntegration}
+        on:change={(e) => toggle('maziiIntegration', e)}
+      />
+      {$t('settings.maziiIntegration')}
+    </label>
+  </section>
+
+  <section class="card">
     <h3>{$t('settings.display')}</h3>
     <label class="setting">
       {$t('settings.fontSize')}

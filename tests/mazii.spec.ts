@@ -33,7 +33,7 @@ describe('parseMaziiHanViet', () => {
       found: true,
       data: [{ word: '修理', han: 'TU LÍ', pronunciation: [{ kana: 'しゅうり' }] }],
     }
-    expect(parseMaziiHanViet('修理', payload)).toEqual({ han: 'TU LÍ', reading: 'しゅうり' })
+    expect(parseMaziiHanViet('修理', payload)).toEqual({ han: 'TU LÍ', reading: 'しゅうり', mean: '' })
   })
 
   it('prefers the exact word over an earlier fuzzy hit', () => {
@@ -43,7 +43,7 @@ describe('parseMaziiHanViet', () => {
         { word: 'ページ', han: 'HIỆT', pronunciation: [{ kana: 'ページ' }] },
       ],
     }
-    expect(parseMaziiHanViet('ページ', payload)).toEqual({ han: 'HIỆT', reading: 'ページ' })
+    expect(parseMaziiHanViet('ページ', payload)).toEqual({ han: 'HIỆT', reading: 'ページ', mean: '' })
   })
 
   it('returns null when Mazii has no han, or nothing at all', () => {
@@ -57,6 +57,7 @@ describe('parseMaziiHanViet', () => {
     expect(parseMaziiHanViet('頁', { data: [{ word: '頁', han: 'HIỆT' }] })).toEqual({
       han: 'HIỆT',
       reading: '',
+      mean: '',
     })
   })
 
@@ -77,6 +78,7 @@ describe('parseMaziiHanViet', () => {
     expect(parseMaziiHanViet('算定する', payload, 'さんていする')).toEqual({
       han: 'TOÁN ĐỊNH',
       reading: 'さんてい',
+      mean: '',
     })
     // Without the reading to confirm it, a prefix alone is not enough.
     expect(parseMaziiHanViet('算定する', payload)).toBeNull()
@@ -90,6 +92,7 @@ describe('parseMaziiHanViet', () => {
     expect(parseMaziiHanViet('朝ごはん', payload, 'あさごはん')).toEqual({
       han: 'TRIÊU PHẠN',
       reading: 'あさごはん',
+      mean: '',
     })
     // A different reading is not the word we asked about.
     expect(parseMaziiHanViet('朝ごはん', payload, 'ちょうはん')).toBeNull()
@@ -104,7 +107,7 @@ describe('fetchMaziiHanViet', () => {
       return maziiResponse('TU LÍ', '修理')
     }) as typeof fetch
 
-    expect(await fetchMaziiHanViet('修理', fake)).toEqual({ han: 'TU LÍ', reading: 'しゅうり' })
+    expect(await fetchMaziiHanViet('修理', fake)).toEqual({ han: 'TU LÍ', reading: 'しゅうり', mean: '' })
     expect(calls[0]?.url).toBe(MAZII_SEARCH_URL)
     expect(calls[0]?.init?.method).toBe('POST')
     const body = JSON.parse(String(calls[0]?.init?.body)) as Record<string, unknown>
@@ -138,7 +141,10 @@ describe('Session.hanVietOnline (Mazii fallback)', () => {
     }
   })
 
-  async function sessionWith(fake: typeof fetch): Promise<Session> {
+  async function sessionWith(
+    fake: typeof fetch,
+    settings: { maziiIntegration?: boolean } = {},
+  ): Promise<Session> {
     delete process.env.TSURUKAME_NO_MAZII
     const dir = mkdtempSync(join(tmpdir(), 'tsurukame-mazii-'))
     dirs.push(dir)
@@ -146,7 +152,7 @@ describe('Session.hanVietOnline (Mazii fallback)', () => {
       demo: true,
       dbPath: join(dir, 'cache.db'),
       maziiFetch: fake,
-      settings: { reviewOrder: 'level' },
+      settings: { reviewOrder: 'level', maziiIntegration: true, ...settings },
     })
     await session.login('demo')
     return session
@@ -180,6 +186,7 @@ describe('Session.hanVietOnline (Mazii fallback)', () => {
       word: '朝ごはん',
       han: 'TRANH',
       reading: 'あさごはん',
+      mean: '',
     })
     expect(asked).toBe(1)
 
@@ -224,6 +231,53 @@ describe('Session.hanVietOnline (Mazii fallback)', () => {
     // A kanji word (so the kana-only guard is not what answers null) that only Mazii knows.
     expect(await session.hanVietOnline('朝ごはん')).toBeNull()
     expect(asked).toBe(0)
+  })
+
+  it('hides everything and never calls out when maziiIntegration is off (the default)', async () => {
+    let asked = 0
+    const fake = (async () => {
+      asked += 1
+      return maziiResponse('TRANH', '朝ごはん', 'あさごはん')
+    }) as typeof fetch
+    const session = await sessionWith(fake, { maziiIntegration: false })
+
+    expect(session.hanViet('山')).toBeNull()
+    expect(await session.hanVietOnline('朝ごはん')).toBeNull()
+    expect(await session.hanVietOnline('山')).toBeNull()
+    expect(asked).toBe(0)
+  })
+
+  it('answers a single kanji from the dictionary compounds without an API call', async () => {
+    let asked = 0
+    const fake = (async () => {
+      asked += 1
+      return maziiResponse('HOẠI', '壊', 'こわす')
+    }) as typeof fetch
+    const dict = join(mkdtempSync(join(tmpdir(), 'tsurukame-dict-')), 'hanviet.tsv.gz')
+    writeFileSync(
+      dict,
+      gzipSync(
+        Buffer.from(
+          '破壊\tはかい\tPHÁ HOẠI\tsự phá hoại; sự phá hủy\n壊す\tこわす\tHOẠI\tđánh vỡ\n',
+          'utf8',
+        ),
+      ),
+    )
+    process.env.TSURUKAME_HANVIET_DICT = dict
+    const session = await sessionWith(fake)
+
+    // 壊 is not a dictionary word, but the compounds vote HOẠI for it.
+    expect(await session.hanVietOnline('壊')).toMatchObject({ word: '壊', han: 'HOẠI' })
+    expect(asked).toBe(0)
+  })
+
+  it('serves the Vietnamese senses with the Hán Việt', async () => {
+    const fake = (async () => maziiResponse(null, '食べる')) as typeof fetch
+    const dict = join(mkdtempSync(join(tmpdir(), 'tsurukame-dict-')), 'hanviet.tsv.gz')
+    writeFileSync(dict, gzipSync(Buffer.from('食べる\tたべる\tTHỰC\tăn\n', 'utf8')))
+    process.env.TSURUKAME_HANVIET_DICT = dict
+    const session = await sessionWith(fake)
+    expect(session.hanViet('食べる')).toMatchObject({ han: 'THỰC', mean: 'ăn' })
   })
 
   it('never asks Mazii for a kana-only word (ページ has no Hán Việt)', async () => {

@@ -3,10 +3,11 @@
 //
 // Source: the Mazii-to-Yomitan release zip (PainterHalver/mazii_to_yomichan), which packs
 // the Mazii Japanese-Vietnamese dictionary as Yomitan term banks. The first line of each
-// entry's glossary is the Hán Việt reading in upper case (日 -> NHẬT, 食べる -> THỰC).
+// entry's glossary is the Hán Việt reading in upper case (日 -> NHẬT, 食べる -> THỰC); the
+// numbered lines below it are the Vietnamese senses.
 //
-// The zip is 11 MB and mostly Vietnamese definitions we do not need, so we keep only
-// "word <tab> reading <tab> hán việt" (~2.6 MB gzipped) and ship that as a Tauri resource.
+// We keep "word <tab> reading <tab> hán việt <tab> nghĩa tiếng Việt" (~5.9 MB gzipped) and
+// ship that as a Tauri resource.
 // The generated file is NOT committed (Mazii data is theirs); the build downloads the zip
 // once into ~/.cache/tsurukame and reuses it.
 //
@@ -82,7 +83,35 @@ function build() {
     throw new Error('no term_bank_*.json in the dictionary zip')
   }
 
-  /** word -> { reading, han } — one row per word, preferring an entry with a reading. */
+  /**
+   * Mazii's glossary has a few English entries among the Vietnamese ones (破 starts with
+   * "(in gagaku or noh) middle section of a song"). A sense with an English stop word and no
+   * Vietnamese diacritics is dropped rather than shown as a Vietnamese meaning.
+   */
+  const ENGLISH_WORD = /\b(the|a|an|to|of|or|in|and|with|is|by|for|from|section|middle|one)\b/i
+  const VIETNAMESE_MARK = /[\u00c0-\u1ef9]/i
+  function looksEnglish(sense) {
+    return ENGLISH_WORD.test(sense) && !VIETNAMESE_MARK.test(sense)
+  }
+
+  /** The numbered lines after the Hán Việt line: the Vietnamese senses, de-duplicated. */
+  function sensesOf(glossary) {
+    const text = Array.isArray(glossary) ? glossary.join('\n') : String(glossary ?? '')
+    const lines = text
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line !== '')
+    const senses = []
+    for (const line of lines.slice(1)) {
+      const sense = line.replace(/^\d+\.\s*/, '').replace(/[\s.]+$/, '').trim()
+      if (sense !== '' && !looksEnglish(sense) && !senses.includes(sense)) {
+        senses.push(sense)
+      }
+    }
+    return senses.join('; ').replace(/[\t\r\n]/g, ' ')
+  }
+
+  /** word -> { reading, han, mean } — one row per word, preferring an entry with a reading. */
   const words = new Map()
   for (const entry of entries) {
     const bank = JSON.parse(readZipEntry(zip, entry).toString('utf8'))
@@ -98,9 +127,10 @@ function build() {
       if (han === '' || !HAN_VIET.test(han)) {
         continue
       }
+      const mean = sensesOf(glossary)
       const previous = words.get(word)
-      if (previous === undefined || (previous.reading === '' && reading !== '')) {
-        words.set(word, { reading, han })
+      if (previous === undefined || (previous.reading === '' && reading !== '') || (previous.mean === '' && mean !== '')) {
+        words.set(word, { reading, han, mean })
       }
     }
   }
@@ -110,7 +140,7 @@ function build() {
 
   const lines = [...words.entries()]
     .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-    .map(([word, value]) => `${word}\t${value.reading}\t${value.han}`)
+    .map(([word, value]) => `${word}\t${value.reading}\t${value.han}\t${value.mean}`)
     .join('\n')
   const gz = gzipSync(Buffer.from(lines, 'utf8'), { level: 9 })
   mkdirSync(path.dirname(outPath), { recursive: true })
